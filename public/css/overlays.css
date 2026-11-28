@@ -25,6 +25,9 @@
   to   { transform: translateY(0);    opacity: 1; }
 }
 .prematch-card:not(.hidden) {
+  display: flex !important;
+  z-index: 9999 !important;
+  opacity: 1 !important;
   animation: cardSlideUp 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 .prematch-card-accent {

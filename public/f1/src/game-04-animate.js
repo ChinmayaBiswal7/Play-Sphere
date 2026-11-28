@@ -9,6 +9,7 @@
     } else {
       delta = Math.min(delta, 0.035); // Smooth 35ms ceiling prevents physics stutter spikes
     }
+    window._lastFrameDelta = delta;
 
     if (typeof window.debugPlayerFlowTransitions === 'function') {
       window.debugPlayerFlowTransitions();
@@ -186,9 +187,14 @@
       }
     }
 
-    if (isStartingSequence || isRaceActive || (postRaceActive && postRaceState === "FINISHING")) {
-      if (isStartingSequence) {
+    if (window.preRaceWalkActive && typeof window.updatePreRaceGridWalk === 'function') {
+      window.updatePreRaceGridWalk(delta);
+    } else if (isStartingSequence || isRaceActive || (postRaceActive && postRaceState === "FINISHING")) {
+      if (isStartingSequence && !window.preRaceWalkActive) {
         updateStartingSequence(delta);
+        if (playerKart && typeof updatePlayerPhysics === 'function') {
+          updatePlayerPhysics(delta);
+        }
       } else {
         if (isRaceActive) updateRaceTimer(delta);
       }

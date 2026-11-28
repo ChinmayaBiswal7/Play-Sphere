@@ -361,17 +361,26 @@
         if (data.brake !== undefined) window.controllerInput.brake = data.brake;
         if (data.gearUp !== undefined) window.controllerInput.gearUp = data.gearUp;
         if (data.gearDown !== undefined) window.controllerInput.gearDown = data.gearDown;
+        if (data.neutral !== undefined) window.controllerInput.neutral = data.neutral;
         if (data.drs !== undefined) window.controllerInput.drs = data.drs;
         if (data.pitLimiter !== undefined) window.controllerInput.pitLimiter = data.pitLimiter;
         if (data.radio !== undefined) window.controllerInput.radio = data.radio;
         if (data.overtake !== undefined) window.controllerInput.overtake = data.overtake;
+        if (data.drift !== undefined) window.controllerInput.drift = data.drift;
         if (data.status !== undefined) window.controllerInput.status = data.status;
+        if (data.brakeBiasUp !== undefined) window.controllerInput.brakeBiasUp = data.brakeBiasUp;
+        if (data.brakeBiasDown !== undefined) window.controllerInput.brakeBiasDown = data.brakeBiasDown;
+        if (data.pause !== undefined) window.controllerInput.pause = data.pause;
         if (data.startEngine !== undefined) window.controllerInput.startEngine = data.startEngine;
         if (data.joystickX !== undefined) window.controllerInput.joystickX = data.joystickX;
         if (data.joystickY !== undefined) window.controllerInput.joystickY = data.joystickY;
         if (data.btnR2 !== undefined) window.controllerInput.btnR2 = data.btnR2;
         if (data.btnL2 !== undefined) window.controllerInput.btnL2 = data.btnL2;
         if (data.btnCross !== undefined) window.controllerInput.btnCross = data.btnCross;
+        if (data.btnR1 !== undefined) window.controllerInput.btnR1 = data.btnR1;
+        if (data.btnL1 !== undefined) window.controllerInput.btnL1 = data.btnL1;
+        if (data.btnSquare !== undefined) window.controllerInput.btnSquare = data.btnSquare;
+        if (data.btnTriangle !== undefined) window.controllerInput.btnTriangle = data.btnTriangle;
 
         // Auto-call driveOutFromGarage if requested and in garage
         if (data.startEngine) {
@@ -417,6 +426,15 @@
         if (data.drs !== undefined) {
           setKey('ShiftLeft', !!data.drs);
         }
+        if (data.drift !== undefined) {
+          setKey('Space', !!data.drift);
+        }
+        if (data.pitLimiter !== undefined) {
+          setKey('KeyP', !!data.pitLimiter);
+        }
+        if (data.overtake !== undefined) {
+          setKey('KeyO', !!data.overtake);
+        }
         if (data.radio !== undefined) {
           setKey('KeyV', !!data.radio);
         }
@@ -450,62 +468,100 @@
 
         // Map remote phone buttons to virtual keyboard events ONLY when inside a game
         if (!isDashboardActive()) {
-          if (data.btn === 'r2') {
-            // R2 = Throttle / Accelerate in racing & sports
-            setKey('KeyW', isPressed);
-            setKey('ArrowUp', isPressed);
-            setKey('ShiftLeft', isPressed);
-          }
-          else if (data.btn === 'l2') {
-            // L2 = Brake / Reverse
-            setKey('KeyS', isPressed);
-            setKey('ArrowDown', isPressed);
-          }
-          else if (data.btn === 'cross') {
-            setKey('Space', isPressed);
-            setKey('Enter', isPressed);
-            setKey('KeyW', isPressed); // Alternate accelerate / select
-          }
-          else if (data.btn === 'circle') {
-            setKey('KeyX', isPressed);
-            setKey('KeyS', isPressed); // Alternate brake / cancel
-          }
-          else if (data.btn === 'square') {
-            setKey('KeyR', isPressed);
-            setKey('Space', isPressed); // Drift handbrake
-          }
-          else if (data.btn === 'triangle') {
-            setKey('KeyV', isPressed); // Team Radio
-            setKey('KeyM', isPressed);
-            setKey('ShiftLeft', isPressed); // DRS flap
-          }
-          else if (data.btn === 'r1') {
-            setKey('KeyE', isPressed); // Shift up
-          }
-          else if (data.btn === 'l1') {
-            setKey('KeyQ', isPressed); // Shift down
-          }
-          else if (data.btn === 'touchpad') {
-            setKey('KeyT', isPressed); // Telemetry
-          }
-          else if (data.btn === 'options') {
-            setKey('Escape', isPressed);
-          }
-          else if (data.btn === 'dpadLeft') {
-            setKey('KeyA', isPressed);
-            setKey('ArrowLeft', isPressed);
-          }
-          else if (data.btn === 'dpadRight') {
-            setKey('KeyD', isPressed);
-            setKey('ArrowRight', isPressed);
-          }
-          else if (data.btn === 'dpadUp') {
-            setKey('KeyW', isPressed);
-            setKey('ArrowUp', isPressed);
-          }
-          else if (data.btn === 'dpadDown') {
-            setKey('KeyS', isPressed);
-            setKey('ArrowDown', isPressed);
+          const isCricketMode = (!window.ps5ActiveGame || window.ps5ActiveGame === 'cricket' || typeof window.triggerBatSwing === 'function');
+          if (isCricketMode) {
+            // Standard PS DualSense -> Cricket key bindings (no directional bleed!)
+            if (data.btn === 'cross') {
+              setKey('Space', isPressed);
+              setKey('Enter', isPressed);
+            } else if (data.btn === 'triangle') {
+              setKey('ControlLeft', isPressed);
+            } else if (data.btn === 'circle') {
+              setKey('ShiftLeft', isPressed);
+              setKey('KeyX', isPressed);
+            } else if (data.btn === 'square') {
+              setKey('Space', isPressed);
+            } else if (data.btn === 'r1') {
+              setKey('KeyR', isPressed);
+              setKey('KeyE', isPressed);
+            } else if (data.btn === 'l1') {
+              setKey('KeyX', isPressed);
+              setKey('KeyQ', isPressed);
+            } else if (data.btn === 'r2') {
+              setKey('Space', isPressed);
+            } else if (data.btn === 'l2') {
+              setKey('Tab', isPressed);
+            } else if (data.btn === 'options') {
+              setKey('Escape', isPressed);
+            } else if (data.btn === 'dpadLeft') {
+              setKey('KeyA', isPressed);
+              setKey('ArrowLeft', isPressed);
+            } else if (data.btn === 'dpadRight') {
+              setKey('KeyD', isPressed);
+              setKey('ArrowRight', isPressed);
+            } else if (data.btn === 'dpadUp') {
+              setKey('KeyW', isPressed);
+              setKey('ArrowUp', isPressed);
+            } else if (data.btn === 'dpadDown') {
+              setKey('KeyS', isPressed);
+              setKey('ArrowDown', isPressed);
+            }
+          } else {
+            if (data.btn === 'r2') {
+              setKey('KeyW', isPressed);
+              setKey('ArrowUp', isPressed);
+              setKey('ShiftLeft', isPressed);
+            }
+            else if (data.btn === 'l2') {
+              setKey('KeyS', isPressed);
+              setKey('ArrowDown', isPressed);
+            }
+            else if (data.btn === 'cross') {
+              setKey('Space', isPressed);
+              setKey('Enter', isPressed);
+              setKey('KeyW', isPressed);
+            }
+            else if (data.btn === 'circle') {
+              setKey('KeyX', isPressed);
+              setKey('KeyS', isPressed);
+            }
+            else if (data.btn === 'square') {
+              setKey('KeyR', isPressed);
+              setKey('Space', isPressed);
+            }
+            else if (data.btn === 'triangle') {
+              setKey('KeyV', isPressed);
+              setKey('KeyM', isPressed);
+              setKey('ShiftLeft', isPressed);
+            }
+            else if (data.btn === 'r1') {
+              setKey('KeyE', isPressed);
+            }
+            else if (data.btn === 'l1') {
+              setKey('KeyQ', isPressed);
+            }
+            else if (data.btn === 'touchpad') {
+              setKey('KeyT', isPressed);
+            }
+            else if (data.btn === 'options') {
+              setKey('Escape', isPressed);
+            }
+            else if (data.btn === 'dpadLeft') {
+              setKey('KeyA', isPressed);
+              setKey('ArrowLeft', isPressed);
+            }
+            else if (data.btn === 'dpadRight') {
+              setKey('KeyD', isPressed);
+              setKey('ArrowRight', isPressed);
+            }
+            else if (data.btn === 'dpadUp') {
+              setKey('KeyW', isPressed);
+              setKey('ArrowUp', isPressed);
+            }
+            else if (data.btn === 'dpadDown') {
+              setKey('KeyS', isPressed);
+              setKey('ArrowDown', isPressed);
+            }
           }
         }
       }

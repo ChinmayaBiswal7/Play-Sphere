@@ -48,6 +48,10 @@
 
   let _lastCardPlayer = '';
 
+  window.resetPlayerCardCache = function() {
+    _lastCardPlayer = '';
+  };
+
   window.updatePlayerCardUI = function(playerName, isBowler, teamKey) {
     if (playerName === _lastCardPlayer) return;
     _lastCardPlayer = playerName;

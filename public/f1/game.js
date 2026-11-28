@@ -3912,17 +3912,16 @@
     const garageOverlay = document.getElementById('f1-garage-overlay');
 
     if (currentSessionIndex === 2) {
-      // skip garage & formation lap for GP Race Day!
-      window.raceState = "RACE_LIGHTS";
+      // Main GP Race Day: Initialize grid, then launch Pre-Race Grid Walk & Engineer Briefing!
+      window.raceState = "PRE_RACE_WALK";
       window.formationLapActive = false;
-      isStartingSequence = true;
-      startingSequenceTime = 0.0; // Show full grid panning sweep camera cuts!
+      isStartingSequence = false;
+      startingSequenceTime = 0.0;
       lastLightSoundIndex = -1;
 
       if (lightsOverlay) {
-        lightsOverlay.classList.remove('hidden');
-        lightsOverlay.style.display = 'flex';
-        document.getElementById('lights-banner-title').innerText = "GRID FORMATION";
+        lightsOverlay.classList.add('hidden');
+        lightsOverlay.style.display = 'none';
       }
       if (garageOverlay) {
         garageOverlay.classList.add('hidden');
@@ -4010,6 +4009,15 @@
           }
         }
       });
+
+      // Start Pre-Race Grid Walk, Manual Driver Walk-Out, Engineer Q&A & Tyre Blanket Removal
+      if (typeof window.startPreRaceGridWalk === 'function') {
+        window.startPreRaceGridWalk();
+      } else {
+        isStartingSequence = true;
+        window.raceState = "RACE_LIGHTS";
+        if (lightsOverlay) { lightsOverlay.classList.remove('hidden'); lightsOverlay.style.display = 'flex'; }
+      }
 
     } else {
       // Practice / Qualifying garage/pit box startup
@@ -4169,6 +4177,322 @@
   }
 
   // F1 Cinematic Gantry Starting Lights & Grid Formations
+  // ═══════════════════════════════════════════════════════════════════════════
+  // PRE-RACE GRID WALK, MANUAL DRIVER WALK-OUT, ENGINEER BRIEFING & TYRE COVERS
+  // ═══════════════════════════════════════════════════════════════════════════
+  window.preRaceWalkActive = false;
+  window.preRacePhase = "NONE"; // LINEUP_SWEEP | DRIVER_WALK | ENGINEER_BRIEFING | TYRE_BLANKETS_OFF
+  window.preRaceTimer = 0.0;
+  window._gridBlankets = [];
+  window._gridEngineers = [];
+  window._walkDriverMesh = null;
+  window._walkBeaconMesh = null;
+
+  function ensurePreRaceBriefingHUD() {
+    let hud = document.getElementById('f1-prerace-briefing-hud');
+    if (hud) return hud;
+    hud = document.createElement('div');
+    hud.id = 'f1-prerace-briefing-hud';
+    hud.style.cssText = [
+      'position:fixed', 'bottom:26px', 'left:50%', 'transform:translateX(-50%)',
+      'z-index:95000', 'display:none', 'flex-direction:column', 'align-items:center',
+      'gap:10px', 'width:min(680px, 92vw)', 'padding:16px 20px', 'border-radius:16px',
+      'background:rgba(8,14,30,0.92)', 'border:1.5px solid rgba(56,189,248,0.45)',
+      'box-shadow:0 20px 50px rgba(0,0,0,0.75)', 'backdrop-filter:blur(16px)',
+      'font-family:Outfit,Segoe UI,sans-serif', 'color:#f8fafc', 'pointer-events:auto'
+    ].join(';');
+    document.body.appendChild(hud);
+    return hud;
+  }
+
+  function cleanupPreRaceGridProps() {
+    window._gridBlankets.forEach(b => { if (b.mesh && b.mesh.parent) b.mesh.parent.remove(b.mesh); });
+    window._gridBlankets = [];
+    window._gridEngineers.forEach(e => { if (e.mesh && scene) scene.remove(e.mesh); });
+    window._gridEngineers = [];
+    if (window._walkDriverMesh && scene) { scene.remove(window._walkDriverMesh); window._walkDriverMesh = null; }
+    if (window._walkBeaconMesh && scene) { scene.remove(window._walkBeaconMesh); window._walkBeaconMesh = null; }
+    const hud = document.getElementById('f1-prerace-briefing-hud');
+    if (hud) hud.style.display = 'none';
+  }
+
+  window.startPreRaceGridWalk = () => {
+    cleanupPreRaceGridProps();
+    window.preRaceWalkActive = true;
+    window.preRacePhase = "LINEUP_SWEEP";
+    window.preRaceTimer = 0.0;
+    window.raceState = "PRE_RACE_WALK";
+
+    // Hide main driving HUD cleanly during pre-race walk
+    const hudLayer = document.getElementById('hud-layer');
+    if (hudLayer) hudLayer.style.display = 'none';
+
+    const blanketMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9, metalness: 0.1 });
+    const stripeMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+
+    // Spawn black tyre blankets + grid engineers beside every car on the starting grid
+    racers.forEach((r, idx) => {
+      if (!r.mesh) return;
+      const wheelOffsets = [
+        { x: -0.78, y: 0.34, z: 1.35 },
+        { x: 0.78, y: 0.34, z: 1.35 },
+        { x: -0.82, y: 0.34, z: -1.35 },
+        { x: 0.82, y: 0.34, z: -1.35 }
+      ];
+      wheelOffsets.forEach((wo, wi) => {
+        const bGroup = new THREE.Group();
+        const cover = new THREE.Mesh(new THREE.CylinderGeometry(0.40, 0.40, 0.42, 14), blanketMat);
+        cover.rotation.z = Math.PI / 2;
+        bGroup.add(cover);
+        const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.41, 0.41, 0.07, 14), stripeMat);
+        strap.rotation.z = Math.PI / 2;
+        bGroup.add(strap);
+        bGroup.position.set(wo.x, wo.y, wo.z);
+        r.mesh.add(bGroup);
+        window._gridBlankets.push({ mesh: bGroup, side: wi % 2 === 0 ? -1 : 1, baseX: wo.x });
+      });
+
+      // Spawn race engineer beside player & every 2nd AI car for authentic busy F1 grid
+      if (r.isPlayer || idx % 2 === 0) {
+        const teamCol = parseInt((F1_TEAMS[r.teamIndex || selectedTeamIndex]?.color || '#38bdf8').replace('#', ''), 16);
+        const eng = (typeof createChibiDriverModel === 'function') ? createChibiDriverModel(r.isPlayer ? teamCol : 0x334155) : null;
+        if (eng) {
+          const hd = r.mesh.rotation.y || 0;
+          const rightVec = new THREE.Vector3(Math.cos(hd), 0, -Math.sin(hd)).normalize();
+          const engPos = r.mesh.position.clone().addScaledVector(rightVec, 1.85);
+          eng.position.copy(engPos);
+          eng.lookAt(r.mesh.position.x, engPos.y, r.mesh.position.z);
+          if (typeof setDriverAnimation === 'function') setDriverAnimation(eng, "IDLE");
+          scene.add(eng);
+          window._gridEngineers.push({ mesh: eng, isPlayerEng: !!r.isPlayer, exitDir: rightVec.clone() });
+        }
+      }
+    });
+
+    // Spawn player's chosen driver outside the garage / pit walkway for manual walk-out
+    if (playerKart && playerKart.mesh && typeof createChibiDriverModel === 'function') {
+      const pTeamCol = parseInt((F1_TEAMS[selectedTeamIndex]?.color || '#ef4444').replace('#', ''), 16);
+      const driver = createChibiDriverModel(pTeamCol);
+      const hd = playerKart.mesh.rotation.y || 0;
+      const rightVec = new THREE.Vector3(Math.cos(hd), 0, -Math.sin(hd)).normalize();
+      const fwdVec = new THREE.Vector3(Math.sin(hd), 0, Math.cos(hd)).normalize();
+      const startWalkPos = playerKart.mesh.position.clone()
+        .addScaledVector(rightVec, 12.5)
+        .addScaledVector(fwdVec, -4.0);
+      driver.position.copy(startWalkPos);
+      driver.lookAt(playerKart.mesh.position.x, startWalkPos.y, playerKart.mesh.position.z);
+      if (typeof setDriverAnimation === 'function') setDriverAnimation(driver, "IDLE");
+      scene.add(driver);
+      window._walkDriverMesh = driver;
+
+      // Glowing beacon ring around player's F1 car
+      const beacon = new THREE.Mesh(
+        new THREE.RingGeometry(2.0, 2.45, 32),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+      );
+      beacon.rotation.x = -Math.PI / 2;
+      beacon.position.set(playerKart.mesh.position.x, playerKart.mesh.position.y + 0.08, playerKart.mesh.position.z);
+      scene.add(beacon);
+      window._walkBeaconMesh = beacon;
+    }
+
+    const hud = ensurePreRaceBriefingHUD();
+    hud.style.display = 'flex';
+    hud.innerHTML = `<div style="font-weight:900;letter-spacing:2px;font-size:0.9rem;color:#38bdf8;">STARTING GRID LINEUP — GRAND PRIX</div>
+      <div style="font-size:0.78rem;color:rgba(255,255,255,0.7);">All 20 cars on the grid with thermal tyre blankets fitted</div>`;
+  };
+
+  function enterEngineerBriefingPhase() {
+    window.preRacePhase = "ENGINEER_BRIEFING";
+    window.preRaceTimer = 0.0;
+    if (window._walkDriverMesh && scene) { scene.remove(window._walkDriverMesh); window._walkDriverMesh = null; }
+    if (window._walkBeaconMesh && scene) { scene.remove(window._walkBeaconMesh); window._walkBeaconMesh = null; }
+
+    const pIdx = window.startingGrid ? (window.startingGrid.findIndex(r => r.isPlayer) + 1) : 1;
+    const compoundName = (activeCompound || 'medium').toUpperCase();
+    const pitLap = Math.max(2, Math.round((maxLaps || 3) * 0.48));
+    const rainPct = (typeof activeTrack !== 'undefined' && activeTrack === 4) ? '18%' : (activeTrack === 1 ? '2%' : '15%');
+    const trackNames = ["Albert Park", "Yas Marina", "Sunset Coast", "Alpine Heights", "Circuit de Monaco"];
+    const trackLabel = trackNames[activeTrack] || "Grand Prix Circuit";
+
+    const hud = ensurePreRaceBriefingHUD();
+    hud.style.display = 'flex';
+    hud.innerHTML = `
+      <div style="display:flex;justify-content:space-between;width:100%;align-items:center;border-bottom:1px solid rgba(255,255,255,0.1);padding-bottom:8px;">
+        <span style="font-weight:900;letter-spacing:1.5px;font-size:0.88rem;color:#38bdf8;">🎧 RACE ENGINEER — GRID BRIEFING (P${pIdx})</span>
+        <span style="font-size:0.72rem;color:#94a3b8;font-weight:700;">${trackLabel.toUpperCase()} • ${maxLaps} LAPS</span>
+      </div>
+      <div id="f1-briefing-reply" style="width:100%;background:rgba(15,23,42,0.85);border:1px solid rgba(56,189,248,0.25);border-radius:10px;padding:10px 14px;font-size:0.82rem;line-height:1.45;color:#e2e8f0;">
+        "Copy, you're strapped in and ready. Ask me about strategy, weather, or rival pace before we pull the tyre blankets!"
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;width:100%;justify-content:center;">
+        <button id="btn-ask-strategy" style="flex:1;min-width:150px;padding:9px 12px;border-radius:8px;border:1px solid rgba(56,189,248,0.4);background:rgba(56,189,248,0.14);color:#fff;font-weight:700;font-size:0.78rem;cursor:pointer;">📋 What's the strategy?</button>
+        <button id="btn-ask-weather" style="flex:1;min-width:150px;padding:9px 12px;border-radius:8px;border:1px solid rgba(56,189,248,0.4);background:rgba(56,189,248,0.14);color:#fff;font-weight:700;font-size:0.78rem;cursor:pointer;">🌤️ Weather condition?</button>
+        <button id="btn-ask-grid" style="flex:1;min-width:150px;padding:9px 12px;border-radius:8px;border:1px solid rgba(56,189,248,0.4);background:rgba(56,189,248,0.14);color:#fff;font-weight:700;font-size:0.78rem;cursor:pointer;">🏎️ Track & rival pace?</button>
+      </div>
+      <button id="btn-start-gp-race" style="width:100%;padding:11px 18px;border-radius:10px;border:none;background:linear-gradient(135deg,#16a34a,#22c55e);color:#041208;font-weight:900;font-size:0.9rem;letter-spacing:1.5px;cursor:pointer;box-shadow:0 6px 20px rgba(34,197,94,0.4);">🟢 PULL TYRE COVERS & START RACE</button>
+    `;
+
+    const replyEl = document.getElementById('f1-briefing-reply');
+    document.getElementById('btn-ask-strategy').onclick = () => {
+      const msg = `We're starting on ${compoundName} tyres for ${maxLaps} laps. Target pit window is around Lap ${pitLap} for a clean undercut. Manage ERS out of slow corners.`;
+      if (replyEl) replyEl.innerText = `"${msg}"`;
+      if (typeof speakEngineerRadio === 'function') speakEngineerRadio(msg, 80);
+    };
+    document.getElementById('btn-ask-weather').onclick = () => {
+      const msg = `Track surface is dry with ${rainPct} rain probability. Track temp 29°C — expect high grip once blankets come off, watch out for late clouds.`;
+      if (replyEl) replyEl.innerText = `"${msg}"`;
+      if (typeof speakEngineerRadio === 'function') speakEngineerRadio(msg, 80);
+    };
+    document.getElementById('btn-ask-grid').onclick = () => {
+      const msg = `Starting P${pIdx} at ${trackLabel}. Clean launch into Turn 1 is crucial — watch cold brakes and dirty air in the opening sector.`;
+      if (replyEl) replyEl.innerText = `"${msg}"`;
+      if (typeof speakEngineerRadio === 'function') speakEngineerRadio(msg, 80);
+    };
+    document.getElementById('btn-start-gp-race').onclick = () => {
+      window.preRacePhase = "TYRE_BLANKETS_OFF";
+      window.preRaceTimer = 0.0;
+      if (typeof speakEngineerRadio === 'function') speakEngineerRadio("Blankets off! Mechanics clear the grid, standby for lights!", 90);
+      hud.innerHTML = `<div style="font-weight:900;letter-spacing:2px;font-size:0.92rem;color:#22c55e;">TYRE BLANKETS REMOVED — MECHANICS CLEARING THE GRID</div>`;
+    };
+  }
+
+  window.updatePreRaceGridWalk = (delta) => {
+    if (!window.preRaceWalkActive || !playerKart || !playerKart.mesh) return;
+    window.preRaceTimer += delta;
+
+    // Animate grid engineers
+    if (typeof updateDriverAnimation === 'function') {
+      window._gridEngineers.forEach(e => { if (e.mesh) updateDriverAnimation(e.mesh, delta); });
+      if (window._walkDriverMesh) updateDriverAnimation(window._walkDriverMesh, delta);
+    }
+
+    const pPos = playerKart.mesh.position;
+    const hd = playerKart.mesh.rotation.y || 0;
+    const fwd = new THREE.Vector3(Math.sin(hd), 0, Math.cos(hd)).normalize();
+    const right = new THREE.Vector3(Math.cos(hd), 0, -Math.sin(hd)).normalize();
+
+    if (window.preRacePhase === "LINEUP_SWEEP") {
+      // Sweep camera from behind the grid forward toward player's car & garage walkway
+      const tSweep = Math.min(1.0, window.preRaceTimer / 3.2);
+      const camStart = pPos.clone().addScaledVector(fwd, -18.0).addScaledVector(right, 4.0).add(new THREE.Vector3(0, 4.5, 0));
+      const camEnd = pPos.clone().addScaledVector(fwd, -5.0).addScaledVector(right, 15.0).add(new THREE.Vector3(0, 3.2, 0));
+      camera.position.lerpVectors(camStart, camEnd, tSweep);
+      camera.lookAt(pPos.clone().add(new THREE.Vector3(0, 0.8, 0)));
+      camera.updateProjectionMatrix();
+
+      if (window.preRaceTimer >= 3.2) {
+        window.preRacePhase = "DRIVER_WALK";
+        window.preRaceTimer = 0.0;
+        const hud = ensurePreRaceBriefingHUD();
+        hud.style.display = 'flex';
+        hud.innerHTML = `
+          <div style="font-weight:900;letter-spacing:1.5px;font-size:0.9rem;color:#38bdf8;">WALK TO YOUR CAR ON THE GRID</div>
+          <div style="font-size:0.78rem;color:#cbd5e1;">Use <b>WASD / Arrows / Left Stick</b> to walk from the garage to your car</div>
+          <button id="btn-skip-grid-walk" style="padding:8px 18px;border-radius:8px;border:1px solid rgba(56,189,248,0.45);background:rgba(56,189,248,0.18);color:#fff;font-weight:800;font-size:0.76rem;cursor:pointer;">SIT IN CAR NOW ➔</button>
+        `;
+        document.getElementById('btn-skip-grid-walk').onclick = enterEngineerBriefingPhase;
+      }
+    }
+    else if (window.preRacePhase === "DRIVER_WALK") {
+      const driver = window._walkDriverMesh;
+      if (!driver) { enterEngineerBriefingPhase(); return; }
+
+      // Manual walking input (Keyboard + Phone/Gamepad Left Stick)
+      const ctrl = window.controllerInput || (window.parent && window.parent.controllerInput);
+      let moveX = (keys.a || keys.ArrowLeft ? -1 : 0) + (keys.d || keys.ArrowRight ? 1 : 0);
+      let moveZ = (keys.w || keys.ArrowUp ? 1 : 0) + (keys.s || keys.ArrowDown ? -1 : 0);
+      if (ctrl) {
+        if (Math.abs(ctrl.joystickX) > 0.15) moveX = ctrl.joystickX;
+        if (Math.abs(ctrl.joystickY) > 0.15) moveZ = -ctrl.joystickY;
+        if (ctrl.throttle > 0.15) moveZ = ctrl.throttle;
+      }
+
+      const camFwd = new THREE.Vector3();
+      camera.getWorldDirection(camFwd);
+      camFwd.y = 0; camFwd.normalize();
+      const camRight = new THREE.Vector3(-camFwd.z, 0, camFwd.x).normalize();
+
+      const walkDir = new THREE.Vector3().addScaledVector(camFwd, moveZ).addScaledVector(camRight, moveX);
+      if (walkDir.lengthSq() > 0.01) {
+        walkDir.normalize();
+        driver.position.addScaledVector(walkDir, 6.2 * delta);
+        driver.lookAt(driver.position.clone().add(walkDir));
+        if (typeof setDriverAnimation === 'function') setDriverAnimation(driver, "WALK");
+      } else {
+        if (typeof setDriverAnimation === 'function') setDriverAnimation(driver, "IDLE");
+      }
+
+      // Pulse beacon ring
+      if (window._walkBeaconMesh) {
+        const s = 1.0 + Math.sin(clock.getElapsedTime() * 5.0) * 0.12;
+        window._walkBeaconMesh.scale.set(s, s, 1);
+      }
+
+      // Follow camera behind walking driver looking toward car
+      const camPos = driver.position.clone().addScaledVector(right, 3.8).addScaledVector(fwd, -3.5).add(new THREE.Vector3(0, 2.4, 0));
+      camera.position.lerp(camPos, 0.12);
+      camera.lookAt(driver.position.clone().lerp(pPos, 0.45).add(new THREE.Vector3(0, 0.8, 0)));
+      camera.updateProjectionMatrix();
+
+      if (driver.position.distanceTo(pPos) < 2.6) {
+        enterEngineerBriefingPhase();
+      }
+    }
+    else if (window.preRacePhase === "ENGINEER_BRIEFING") {
+      // Frame cockpit + Race Engineer standing beside car
+      const camPos = pPos.clone().addScaledVector(right, 3.6).addScaledVector(fwd, 2.8).add(new THREE.Vector3(0, 1.55, 0));
+      camera.position.lerp(camPos, 0.1);
+      camera.lookAt(pPos.clone().addScaledVector(right, 0.6).add(new THREE.Vector3(0, 0.7, 0)));
+      camera.updateProjectionMatrix();
+    }
+    else if (window.preRacePhase === "TYRE_BLANKETS_OFF") {
+      const tOff = Math.min(1.0, window.preRaceTimer / 1.8);
+      // Slide black tyre blankets off wheels
+      window._gridBlankets.forEach(b => {
+        if (b.mesh) {
+          b.mesh.position.x = b.baseX + b.side * tOff * 1.4;
+          b.mesh.position.y = 0.34 + tOff * 0.35;
+          b.mesh.visible = tOff < 0.85;
+        }
+      });
+      // Engineers turn & walk off track behind pit wall
+      window._gridEngineers.forEach(e => {
+        if (e.mesh) {
+          if (typeof setDriverAnimation === 'function') setDriverAnimation(e.mesh, "WALK");
+          e.mesh.position.addScaledVector(e.exitDir, 4.5 * delta);
+          e.mesh.lookAt(e.mesh.position.clone().add(e.exitDir));
+        }
+      });
+
+      const camPos = pPos.clone().addScaledVector(fwd, -5.8).add(new THREE.Vector3(0, 2.6, 0));
+      camera.position.lerp(camPos, 0.12);
+      camera.lookAt(pPos.clone().addScaledVector(fwd, 6.0).add(new THREE.Vector3(0, 0.8, 0)));
+      camera.updateProjectionMatrix();
+
+      if (window.preRaceTimer >= 2.0) {
+        cleanupPreRaceGridProps();
+        window.preRaceWalkActive = false;
+        window.preRacePhase = "NONE";
+
+        const hudLayer = document.getElementById('hud-layer');
+        if (hudLayer) hudLayer.style.display = '';
+        const lightsOverlay = document.getElementById('f1-starting-lights-overlay');
+        if (lightsOverlay) {
+          lightsOverlay.classList.remove('hidden');
+          lightsOverlay.style.display = 'flex';
+          const bt = document.getElementById('lights-banner-title');
+          if (bt) bt.innerText = "GRID FORMATION";
+        }
+        window.raceState = "RACE_LIGHTS";
+        isStartingSequence = true;
+        startingSequenceTime = 0.0;
+        lastLightSoundIndex = -1;
+        window.randomLightsOutHold = 1.0 + Math.random() * 1.5;
+      }
+    }
+  };
+
   function updateStartingSequence(delta) {
     if (currentSessionIndex !== 2) {
       isStartingSequence = false;
@@ -4296,7 +4620,7 @@
       if (window.ApexAudio) window.ApexAudio.playBoost();
       window.enterNormalRaceMode();
       startTime = clock.getElapsedTime(); // Start race clock
-      speakEngineerRadio("Green light! Lights out and away we go!");
+      setTimeout(() => speakEngineerRadio("Green light! Lights out and away we go!"), 250);
     }
   }
 
@@ -4323,17 +4647,6 @@
     carDamage = 0.0;
     tyreWear = 0.0;
     if (typeof updateDamageHUD === 'function') updateDamageHUD();
-
-    if (typeof console.table === 'function') {
-      console.table({
-        currentGear: currentGear,
-        speed: playerKart ? playerKart.speed : 0,
-        safetyCarActive: safetyCarActive,
-        isStartingSequence: isStartingSequence,
-        fuelLevelLaps: fuelLevelLaps,
-        ersBatteryLevel: window.ersBatteryLevel
-      });
-    }
     
     racers.forEach(r => {
       r.qualifyingState = "RACING";
@@ -5266,10 +5579,11 @@
         const tang = trackCurve.getTangentAt(t).normalize();
         const norm = new THREE.Vector3(-tang.z, 0, tang.x).normalize();
 
-        // Place trees on both outer sides safely 24m to 42m away from track center
+        // Place trees on both outer sides safely 24m to 42m away from track center (and verify against all loops)
         [-1, 1].forEach((side) => {
-          if (side === 1 && (t >= 0.95 || t <= 0.08)) return; // skip pit building side
+          if (side === 1 && (t >= 0.93 || t <= 0.09)) return; // skip pit building side
           const treePos = pt.clone().add(norm.clone().multiplyScalar(side * (24.0 + (i % 5) * 4.2)));
+          if (getDistanceToTrack(treePos) < 18.5) return;
 
           const treeGroup = new THREE.Group();
           treeGroup.name = "tree_scenery";
@@ -5384,6 +5698,48 @@
       marina.rotation.x = -Math.PI / 2;
       marina.position.set(0, -0.2, -60);
       scene.add(marina);
+
+      // Iconic Yas Viceroy / W Abu Dhabi Illuminated Grid-Shell Hotel Arch spanning high over t = 0.68
+      const hotelGroup = new THREE.Group();
+      hotelGroup.name = "yas_hotel_arch";
+      const tHotel = 0.68;
+      const hPos = trackCurve.getPointAt(tHotel);
+      const hTang = trackCurve.getTangentAt(tHotel).normalize();
+      hotelGroup.position.copy(hPos);
+      hotelGroup.lookAt(hPos.clone().add(hTang));
+
+      const shellMat = new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.45,
+        metalness: 0.85,
+        roughness: 0.2,
+        wireframe: true
+      });
+      const glassArchMat = new THREE.MeshStandardMaterial({
+        color: 0x0ea5e9,
+        emissive: 0x6366f1,
+        emissiveIntensity: 0.35,
+        transparent: true,
+        opacity: 0.55,
+        roughness: 0.15
+      });
+      const archMesh = new THREE.Mesh(new THREE.CylinderGeometry(24, 24, 34, 16, 4, true, 0, Math.PI), glassArchMat);
+      archMesh.rotation.z = Math.PI / 2;
+      archMesh.position.y = 14.0;
+      hotelGroup.add(archMesh);
+      const archGrid = new THREE.Mesh(new THREE.CylinderGeometry(24.4, 24.4, 34.4, 16, 6, true, 0, Math.PI), shellMat);
+      archGrid.rotation.z = Math.PI / 2;
+      archGrid.position.y = 14.0;
+      hotelGroup.add(archGrid);
+      // Flanking hotel towers well clear of the track (±30m)
+      const hTowerMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.7 });
+      [-30, 30].forEach(ox => {
+        const tw = new THREE.Mesh(new THREE.BoxGeometry(14, 28, 30), hTowerMat);
+        tw.position.set(ox, 14, 0);
+        hotelGroup.add(tw);
+      });
+      scene.add(hotelGroup);
     } else if (activeTrack === 2) {
       // Sunset Coast Ocean Promenade
       const waterGeo = new THREE.PlaneGeometry(2400, 1200);
@@ -5393,6 +5749,28 @@
       water.rotation.x = -Math.PI / 2;
       water.position.set(0, -0.3, -400);
       scene.add(water);
+    } else if (activeTrack === 3) {
+      // Alpine Heights 360° Snow-Capped Mountain Ring
+      const mtnRing = new THREE.Group();
+      mtnRing.name = "alpine_mountain_ring";
+      const rockMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.92 });
+      const snowMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65 });
+      const peakCount = 32;
+      for (let m = 0; m < peakCount; m++) {
+        const ang = (m / peakCount) * Math.PI * 2;
+        const rad = 320 + (m % 4) * 55;
+        const mx = Math.cos(ang) * rad;
+        const mz = -40 + Math.sin(ang) * rad;
+        const mh = 55 + (m % 5) * 24;
+        const mr = 38 + (m % 3) * 14;
+        const peak = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 7), rockMat);
+        peak.position.set(mx, mh / 2 - 2, mz);
+        mtnRing.add(peak);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(mr * 0.42, mh * 0.42, 7), snowMat);
+        cap.position.set(mx, mh * 0.79 - 2, mz);
+        mtnRing.add(cap);
+      }
+      scene.add(mtnRing);
     } else if (activeTrack === 4) {
       // ═══════════════════════════════════════════════════════════════════
       // 🇲🇨 CIRCUIT DE MONACO — PORT HERCULE, TUNNEL, CASINO & SUPERYACHTS
@@ -5590,19 +5968,19 @@
       const casinoRoofMat = new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.45, metalness: 0.6 });
       const hotelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 });
 
-      // Casino de Monte-Carlo Grand Palace at Casino Square
-      const casinoBase = new THREE.Mesh(new THREE.BoxGeometry(90, 28, 55), grandCasinoMat);
-      casinoBase.position.set(495, 42.0 + 14, -40);
+      // Casino de Monte-Carlo Grand Palace safely outside Casino Square
+      const casinoBase = new THREE.Mesh(new THREE.BoxGeometry(75, 28, 48), grandCasinoMat);
+      casinoBase.position.set(555, 42.0 + 14, -45);
       monacoCity.add(casinoBase);
-      [-30, 30].forEach(dx => {
-        const dome = new THREE.Mesh(new THREE.SphereGeometry(12, 16, 12), casinoRoofMat);
-        dome.position.set(495 + dx, 42.0 + 28 + 6, -40);
+      [-24, 24].forEach(dx => {
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(11, 16, 12), casinoRoofMat);
+        dome.position.set(555 + dx, 42.0 + 28 + 5.5, -45);
         monacoCity.add(dome);
       });
 
-      // Fairmont Hotel Complex (Set safely to the seaside East of the Hairpin overlooking the Mediterranean)
-      const fairmont1 = new THREE.Mesh(new THREE.BoxGeometry(65, 36, 45), hotelMat);
-      fairmont1.position.set(465, 20.0 + 18, 160);
+      // Fairmont Hotel Complex safely outside the widened Fairmont Hairpin
+      const fairmont1 = new THREE.Mesh(new THREE.BoxGeometry(58, 36, 40), hotelMat);
+      fairmont1.position.set(530, 18.0 + 18, 225);
       monacoCity.add(fairmont1);
 
       // High-rise Luxury Mediterranean Towers overlooking Beau Rivage & Port Hercule
@@ -5797,16 +6175,72 @@
     mainStand.lookAt(mainStand.position.clone().add(nrmMain));
     scene.add(mainStand);
 
-    // B. Turn 1 Stadium Grandstand (overlooking the first braking corner)
-    const tT1 = 0.14;
-    const pT1 = trackCurve.getPointAt(tT1);
-    const tngT1 = trackCurve.getTangentAt(tT1).normalize();
-    const nrmT1 = new THREE.Vector3(-tngT1.z, 0, tngT1.x).normalize();
-    const t1Stand = createGrandstand(50, 5);
-    t1Stand.name = "grandstand_t1";
-    t1Stand.position.copy(pT1).add(nrmT1.clone().multiplyScalar(-28.0));
-    t1Stand.lookAt(t1Stand.position.clone().add(nrmT1));
-    scene.add(t1Stand);
+    // B. Additional Corner Grandstands (safely clearance-checked around the circuit)
+    [
+      { t: 0.14, len: 50, tiers: 5, side: -1, name: "grandstand_t1" },
+      { t: 0.28, len: 45, tiers: 4, side: -1, name: "grandstand_s1" },
+      { t: 0.48, len: 50, tiers: 5, side: 1, name: "grandstand_s2" },
+      { t: 0.76, len: 45, tiers: 4, side: -1, name: "grandstand_s3" }
+    ].forEach(gs => {
+      const p = trackCurve.getPointAt(gs.t);
+      const tng = trackCurve.getTangentAt(gs.t).normalize();
+      const nrm = new THREE.Vector3(-tng.z, 0, tng.x).normalize();
+      const standPos = p.clone().add(nrm.clone().multiplyScalar(gs.side * 30.0));
+      if (getDistanceToTrack(standPos) < 22.0) return;
+      const stand = createGrandstand(gs.len, gs.tiers);
+      stand.name = gs.name;
+      stand.position.copy(standPos);
+      stand.lookAt(standPos.clone().add(nrm.clone().multiplyScalar(-gs.side)));
+      scene.add(stand);
+    });
+
+    // C. Stadium Floodlight Towers & FIA Marshal Light Panels around the circuit
+    const lightHeadMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+    const marshalPoleMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.3 });
+    const marshalLedMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+    for (let i = 0; i < 10; i++) {
+      const t = (i + 0.35) / 10;
+      const p = trackCurve.getPointAt(t % 1.0);
+      const tng = trackCurve.getTangentAt(t % 1.0).normalize();
+      const nrm = new THREE.Vector3(-tng.z, 0, tng.x).normalize();
+      const side = (i % 2 === 0) ? -1 : 1;
+
+      // Floodlight tower at 26m offset (skip pit straight right side)
+      if (!(side === 1 && (t >= 0.92 || t <= 0.10))) {
+        const towerPos = p.clone().add(nrm.clone().multiplyScalar(side * 26.0));
+        if (getDistanceToTrack(towerPos) >= 20.0) {
+          const flGroup = new THREE.Group();
+          flGroup.name = "floodlight_tower";
+          const mastPole = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.45, 22, 8), trussMat);
+          mastPole.position.y = 11;
+          flGroup.add(mastPole);
+          const head = new THREE.Mesh(new THREE.BoxGeometry(5.5, 2.2, 0.8), lightHeadMat);
+          head.position.set(0, 22, 0);
+          flGroup.add(head);
+          flGroup.position.copy(towerPos);
+          flGroup.lookAt(p.x, towerPos.y, p.z);
+          scene.add(flGroup);
+        }
+      }
+
+      // FIA Marshal LED Panel just outside barrier
+      if (!(t >= 0.93 || t <= 0.09)) {
+        const panelPos = p.clone().add(nrm.clone().multiplyScalar(-11.4));
+        if (getDistanceToTrack(panelPos) >= 10.5) {
+          const mGroup = new THREE.Group();
+          mGroup.name = "marshal_post";
+          const mPole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.2, 6), marshalPoleMat);
+          mPole.position.y = 1.6;
+          mGroup.add(mPole);
+          const mPanel = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.9, 0.15), marshalLedMat);
+          mPanel.position.y = 3.1;
+          mGroup.add(mPanel);
+          mGroup.position.copy(panelPos);
+          mGroup.lookAt(mGroup.position.clone().sub(tng));
+          scene.add(mGroup);
+        }
+      }
+    }
 
     // 2. Portimao VIP Circular Architectural Control Tower (User Reference Image 4)
     const towerGroup = new THREE.Group();
@@ -5930,9 +6364,11 @@
       return gGroup;
     };
 
-    // Start/Finish Gantry & Mid-Lap Gantry
-    scene.add(createGantry(0.0, "FORMULA 1 GRAND PRIX // 2026"));
-    scene.add(createGantry(0.50, "EA SPORTS F1 // PIRELLI"));
+    // Start/Finish Gantry & Sector Sponsor Gantries
+    const g0 = createGantry(0.0, "FORMULA 1 GRAND PRIX // 2026"); g0.name = "gantry_start"; scene.add(g0);
+    const g1 = createGantry(0.26, "PIRELLI // P ZERO"); g1.name = "gantry_s1"; scene.add(g1);
+    const g2 = createGantry(0.50, "ARAMCO // F1 RACING"); g2.name = "gantry_s2"; scene.add(g2);
+    const g3 = createGantry(0.78, "ROLEX // OFFICIAL TIMEPIECE"); g3.name = "gantry_s3"; scene.add(g3);
   }
 
   function spawnPlayerPitBoxVisual() {
@@ -6031,63 +6467,97 @@
     buildScenery();
     buildGrandstandsAndSponsors();
 
-    // Validate placement of all decorative scene objects to ensure none are on the racing surface
+    // Validate placement of all decorative scene objects to ensure none encroach on the racing surface or pit lane
     const objectsToRemove = [];
+    const checkPointClearance = (pt) => {
+      if (typeof getDistanceToTrack === 'function' && getDistanceToTrack(pt) < 11.2) return false;
+      if (typeof window.findNearestTrackProjection === 'function') {
+        const proj = window.findNearestTrackProjection(pt);
+        if (proj && Math.abs(proj.lateralOffset) < 11.2) return false;
+      }
+      if (typeof pitCurve !== 'undefined' && pitCurve) {
+        const pitPts = pitCurve.getPoints(60);
+        for (let k = 0; k < pitPts.length; k++) {
+          const dx = pt.x - pitPts[k].x;
+          const dz = pt.z - pitPts[k].z;
+          if (dx * dx + dz * dz < 64.0) return false; // < 8m from pit lane centerline
+        }
+      }
+      return true;
+    };
+
     function validateTrackObjectPlacement(object) {
       if (!object) return;
-      const worldPosition = new THREE.Vector3();
-      object.getWorldPosition(worldPosition);
-
-      if (typeof window.findNearestTrackProjection !== 'function') return;
-      const projection = window.findNearestTrackProjection(worldPosition);
-      if (!projection) return;
-
-      // Track half width is 8.0 meters
-      if (Math.abs(projection.lateralOffset) < 8.0) {
-        console.warn(
-          "[OBJECT ON RACING SURFACE REMOVED]",
-          {
-            name: object.name,
-            uuid: object.uuid,
-            offset: projection.lateralOffset,
-            position: worldPosition
-          }
-        );
-        objectsToRemove.push(object);
+      const box = new THREE.Box3().setFromObject(object);
+      if (box.isEmpty()) {
+        const worldPosition = new THREE.Vector3();
+        object.getWorldPosition(worldPosition);
+        if (!checkPointClearance(worldPosition)) objectsToRemove.push(object);
+        return;
+      }
+      const center = new THREE.Vector3();
+      box.getCenter(center);
+      const testPts = [
+        center,
+        new THREE.Vector3(box.min.x, center.y, box.min.z),
+        new THREE.Vector3(box.max.x, center.y, box.min.z),
+        new THREE.Vector3(box.min.x, center.y, box.max.z),
+        new THREE.Vector3(box.max.x, center.y, box.max.z)
+      ];
+      for (let i = 0; i < testPts.length; i++) {
+        if (!checkPointClearance(testPts[i])) {
+          console.warn("[OBJECT ON RACING SURFACE REMOVED]", { name: object.name, pos: center });
+          objectsToRemove.push(object);
+          return;
+        }
       }
     }
 
-    // Traverse the scene and validate decorative placements
-    scene.traverse(object => {
+    // Traverse top-level decorative scene objects and validate bounding-box clearance
+    scene.children.forEach(object => {
       if (!object) return;
+      const name = (object.name || "").toLowerCase();
       if (
         object.userData?.isRoad ||
         object.userData?.isTrackSurface ||
-        object.name === "skyDome" ||
-        object.name === "ground" ||
-        object.name === "pitGuideLine" ||
+        name === "skydome" ||
+        name === "ground" ||
+        name === "pitguideline" ||
+        name.includes("gantry") ||
+        name.includes("tunnel") ||
+        name.includes("yas_hotel") ||
+        name.includes("lake") ||
+        name.includes("sea") ||
+        name.includes("marina") ||
+        name.includes("ocean") ||
+        name.includes("mountain_ring") ||
         object.userData?.colliderType === "CAR"
       ) {
         return;
       }
-      
-      const name = (object.name || "").toLowerCase();
-      const parentName = (object.parent?.name || "").toLowerCase();
       if (
         name.includes("bush") ||
         name.includes("tree") ||
         name.includes("chalet") ||
         name.includes("grandstand") ||
         name.includes("billboard") ||
+        name.includes("floodlight") ||
+        name.includes("marshal") ||
         name.includes("post") ||
         name.includes("bldg") ||
         name.includes("building") ||
         name.includes("tower") ||
-        parentName.includes("scenery") ||
-        parentName.includes("city") ||
-        parentName.includes("monaco")
+        name.includes("scenery") ||
+        name.includes("city") ||
+        name.includes("monaco") ||
+        name.includes("yacht") ||
+        name.includes("pool")
       ) {
-        validateTrackObjectPlacement(object);
+        if (object.isGroup && (name.includes("city") || name.includes("skyline") || name.includes("yacht"))) {
+          object.children.forEach(child => validateTrackObjectPlacement(child));
+        } else {
+          validateTrackObjectPlacement(object);
+        }
       }
     });
 
@@ -8193,6 +8663,7 @@
     } else {
       delta = Math.min(delta, 0.035); // Smooth 35ms ceiling prevents physics stutter spikes
     }
+    window._lastFrameDelta = delta;
 
     if (typeof window.debugPlayerFlowTransitions === 'function') {
       window.debugPlayerFlowTransitions();
@@ -8370,9 +8841,14 @@
       }
     }
 
-    if (isStartingSequence || isRaceActive || (postRaceActive && postRaceState === "FINISHING")) {
-      if (isStartingSequence) {
+    if (window.preRaceWalkActive && typeof window.updatePreRaceGridWalk === 'function') {
+      window.updatePreRaceGridWalk(delta);
+    } else if (isStartingSequence || isRaceActive || (postRaceActive && postRaceState === "FINISHING")) {
+      if (isStartingSequence && !window.preRaceWalkActive) {
         updateStartingSequence(delta);
+        if (playerKart && typeof updatePlayerPhysics === 'function') {
+          updatePlayerPhysics(delta);
+        }
       } else {
         if (isRaceActive) updateRaceTimer(delta);
       }
@@ -8911,10 +9387,42 @@
       if (ctrl.drs) {
         phoneDrsPressed = true;
       }
+      if (ctrl.drift) {
+        phoneDrift = true;
+      }
+      if (ctrl.neutral) {
+        if (!window._lastPhoneNeutral) {
+          window._lastPhoneNeutral = true;
+          currentGear = 0;
+          if (typeof triggerShiftIgnitionCut === 'function') triggerShiftIgnitionCut();
+          if (typeof window.triggerPhoneVibration === 'function') window.triggerPhoneVibration([35, 25, 35]);
+        }
+      } else {
+        window._lastPhoneNeutral = false;
+      }
+      if (ctrl.brakeBiasUp) {
+        if (!window._lastPhoneBbUp) {
+          window._lastPhoneBbUp = true;
+          window.f1BrakeBias = Math.min(62.0, (window.f1BrakeBias || 56.0) + 1.0);
+          if (typeof window.triggerPhoneVibration === 'function') window.triggerPhoneVibration(20);
+        }
+      } else {
+        window._lastPhoneBbUp = false;
+      }
+      if (ctrl.brakeBiasDown) {
+        if (!window._lastPhoneBbDown) {
+          window._lastPhoneBbDown = true;
+          window.f1BrakeBias = Math.max(50.0, (window.f1BrakeBias || 56.0) - 1.0);
+          if (typeof window.triggerPhoneVibration === 'function') window.triggerPhoneVibration(20);
+        }
+      } else {
+        window._lastPhoneBbDown = false;
+      }
       if (ctrl.pitLimiter) {
         if (!window._lastPhonePitLimiter) {
           window._lastPhonePitLimiter = true;
           if (typeof togglePitLimiterManual === 'function') togglePitLimiterManual();
+          if (typeof window.triggerPhoneVibration === 'function') window.triggerPhoneVibration([30, 20, 30]);
         }
       } else {
         window._lastPhonePitLimiter = false;
@@ -8923,11 +9431,15 @@
         if (!window._lastPhoneRadio) {
           window._lastPhoneRadio = true;
           if (typeof window.toggleVoiceListening === 'function') window.toggleVoiceListening();
+          if (typeof window.triggerPhoneVibration === 'function') window.triggerPhoneVibration(25);
         }
       } else {
         window._lastPhoneRadio = false;
       }
       if (ctrl.overtake && window.overtakeModeEligible && window.ersBatteryLevel > 5.0) {
+        if (!window.overtakeModeActive && typeof window.triggerPhoneVibration === 'function') {
+          window.triggerPhoneVibration([40, 20, 60]);
+        }
         window.overtakeModeActive = true;
       }
       if (ctrl.btnR1) {
@@ -8982,6 +9494,7 @@
     if (gamepadUpshiftPressed && !window.lastGamepadUpshift && isRaceActive && !isPitStopActive) {
       if (typeof window.f1ManualUpshift === 'function') {
         window.f1ManualUpshift();
+        if (typeof window.triggerPhoneVibration === 'function') window.triggerPhoneVibration(22);
       }
     }
 
@@ -8989,6 +9502,7 @@
     if (gamepadDownshiftPressed && !window.lastGamepadDownshift && isRaceActive && !isPitStopActive) {
       if (typeof window.f1ManualDownshift === 'function') {
         window.f1ManualDownshift();
+        if (typeof window.triggerPhoneVibration === 'function') window.triggerPhoneVibration(22);
       }
     }
 
@@ -9001,11 +9515,33 @@
     const throttleInput = Math.min(1.0, Math.max(keys.w || keys.ArrowUp ? 1.0 : 0.0, gpThrottle, phoneThrottle));
     const brakeInput = Math.min(1.0, Math.max(keys.s || keys.ArrowDown ? 1.0 : 0.0, gpBrake, phoneBrake));
 
-    // Lock player speed & gear in starting sequence countdown, grid waiting states, or when retired/disabled
-    if (isStartingSequence || playerKart.retired || !playerKart.controlsEnabled || window.raceState === "RACE_GRID_WAIT" || window.raceState === "RACE_LIGHTS") {
+    // During starting lights countdown: lock speed = 0, but allow revving engine & staging Neutral / 1st gear!
+    if (isStartingSequence || window.raceState === "RACE_GRID_WAIT" || window.raceState === "RACE_LIGHTS") {
       playerKart.speed = 0.0;
-      currentGear = 0; // Lock to Neutral!
-      currentRPM = 1000 + Math.random() * 150; // Idle revs
+      if (gamepadUpshiftPressed && !window.lastGamepadUpshift && currentGear < 1) {
+        currentGear = 1;
+        if (typeof window.triggerPhoneVibration === 'function') window.triggerPhoneVibration(22);
+      }
+      if (gamepadDownshiftPressed && !window.lastGamepadDownshift && currentGear > 0) {
+        currentGear = 0;
+        if (typeof window.triggerPhoneVibration === 'function') window.triggerPhoneVibration(22);
+      }
+      window.lastGamepadUpshift = gamepadUpshiftPressed;
+      window.lastGamepadDownshift = gamepadDownshiftPressed;
+
+      const targetRev = 1400 + throttleInput * 12100 + Math.random() * 180;
+      currentRPM = THREE.MathUtils.lerp(currentRPM || 1400, targetRev, Math.min(1.0, delta * 10.0));
+      if (window.ApexAudio && typeof window.ApexAudio.updateEnginePitch === 'function') {
+        window.ApexAudio.updateEnginePitch(currentRPM);
+      }
+      if (typeof updateTelemetryHUD === 'function') updateTelemetryHUD();
+      return;
+    }
+
+    if (playerKart.retired || !playerKart.controlsEnabled) {
+      playerKart.speed = 0.0;
+      currentGear = 0;
+      currentRPM = 1000 + Math.random() * 150;
       return;
     }
 
@@ -9732,15 +10268,15 @@
     // ── Progressive Steering & Yaw Inertia Physics ───────────────────
     if (!playerKart.handling) {
       playerKart.handling = {
-        wheelBase: 3.6,
-        steeringBuildRate: 2.2,
-        steeringReturnRate: 4.5,
-        physicsMaxSteer: THREE.MathUtils.degToRad(13), // 13° authentic F1 lock
-        visualMaxSteer: THREE.MathUtils.degToRad(20),
-        yawResponseLowSpeed: 2.2,
-        yawResponseHighSpeed: 3.8,
-        yawDamping: 6.0,
-        steeringCurveExponent: 2.2 // progressive curve: micro-precision on small stick movements
+        wheelBase: 3.4,
+        steeringBuildRate: 5.5,
+        steeringReturnRate: 9.0,
+        physicsMaxSteer: THREE.MathUtils.degToRad(16.5), // Crisp cornering lock
+        visualMaxSteer: THREE.MathUtils.degToRad(22),
+        yawResponseLowSpeed: 6.5,
+        yawResponseHighSpeed: 8.5,
+        yawDamping: 8.5,
+        steeringCurveExponent: 1.45 // Balanced micro-precision without sluggish deadzone
       };
     }
     const hConfig = playerKart.handling;
@@ -9750,7 +10286,7 @@
     // Steering authority decreases smoothly as speed increases
     const steeringAuthority = THREE.MathUtils.lerp(
       1.0,
-      0.35,
+      0.48,
       Math.pow(steerSpeedRatio, 0.85)
     );
 
@@ -9776,7 +10312,7 @@
 
     // Filter steering input with speed-dependent build rate
     if (playerKart.filteredSteeringInput === undefined) playerKart.filteredSteeringInput = 0.0;
-    const effectiveBuildRate = THREE.MathUtils.lerp(hConfig.steeringBuildRate, 1.4, steerSpeedRatio);
+    const effectiveBuildRate = THREE.MathUtils.lerp(hConfig.steeringBuildRate, 3.8, steerSpeedRatio);
     const steerRate = (rawSteeringInput === 0.0) ? hConfig.steeringReturnRate : effectiveBuildRate;
 
     playerKart.filteredSteeringInput = THREE.MathUtils.lerp(
@@ -9790,12 +10326,12 @@
     const steeringMagnitude = Math.abs(playerKart.filteredSteeringInput);
     const curvedSteeringInput = steeringSign * Math.pow(steeringMagnitude, hConfig.steeringCurveExponent);
 
-    // Calculate target steering angle (up to 16° in garage exit, 13° on track)
-    const currentMaxSteer = isLowSpeedManoeuvre ? THREE.MathUtils.degToRad(16) : hConfig.physicsMaxSteer;
+    // Calculate target steering angle (up to 20° in garage exit, 16.5° on track)
+    const currentMaxSteer = isLowSpeedManoeuvre ? THREE.MathUtils.degToRad(20) : hConfig.physicsMaxSteer;
     const targetSteeringAngle = curvedSteeringInput * currentMaxSteer * steeringAuthority * (window.dmgSteerAgility || 1.0);
 
     // Smooth steering rack movement
-    const steeringRackSpeed = THREE.MathUtils.lerp(5.5, 2.8, steerSpeedRatio);
+    const steeringRackSpeed = THREE.MathUtils.lerp(12.0, 8.0, steerSpeedRatio);
     if (playerKart.steeringAngle === undefined) playerKart.steeringAngle = 0.0;
     playerKart.steeringAngle = THREE.MathUtils.lerp(
       playerKart.steeringAngle,
@@ -9841,8 +10377,8 @@
       playerKart.yawVelocity *= Math.exp(-hConfig.yawDamping * delta);
     }
 
-    // Clamp maximum yaw rate to prevent spinning out from small movements
-    const maxYawRate = THREE.MathUtils.lerp(0.85, 0.42, steerSpeedRatio);
+    // Clamp maximum yaw rate to prevent spinning out from small movements while allowing tight hairpins
+    const maxYawRate = THREE.MathUtils.lerp(1.25, 0.68, steerSpeedRatio);
     playerKart.yawVelocity = THREE.MathUtils.clamp(playerKart.yawVelocity, -maxYawRate, maxYawRate);
 
     // Apply yaw velocity to heading
@@ -9884,7 +10420,6 @@
 
     // Set model rotation first so getPlayerForward has the latest quaternion
     playerKart.mesh.rotation.y = playerKart.heading + playerKart.driftAngle * 1.2 + (playerKart.spinAngle || 0.0);
-    playerKart.mesh.rotation.x = 0;
     playerKart.mesh.rotation.z = (playerKart.spinoutTime > 0) ? playerKart.mesh.rotation.z : 0;
 
     // authoritatively update position in world-space based on speed and heading
@@ -9969,22 +10504,24 @@
             }
           }
         } else {
-          // Push back from wall barrier (Armco)
-          const correctedOffset = Math.sign(playerKart.sideOffset) * 10.65;
+          // Push back from wall barrier (Armco) cleanly so car glides along wall instead of re-clipping
+          const wallLimit = (typeof activeTrack !== 'undefined' && activeTrack === 4) ? 8.6 : 9.8;
+          const correctedOffset = Math.sign(playerKart.sideOffset) * wallLimit;
           playerKart.sideOffset = correctedOffset;
           
           // Position correction in world space
-          const pt = trackCurve.getPointAt(playerKart.currentOffset);
+          const pt = trackCurve.getPointAt(playerKart.currentOffset).clone();
           const tang = trackCurve.getTangentAt(playerKart.currentOffset).normalize();
           const norm = new THREE.Vector3(-tang.z, 0, tang.x).normalize();
           playerKart.mesh.position.copy(pt.add(norm.multiplyScalar(correctedOffset)));
           
-          // Heading response: rotate heading slightly back parallel to track tangent
+          // Heading response: strongly align heading parallel to track tangent to avoid getting stuck in wall
           const targetHeading = Math.atan2(tang.x, tang.z);
-          playerKart.heading = lerpHeading(playerKart.heading, targetHeading, 0.45);
+          playerKart.heading = lerpHeading(playerKart.heading, targetHeading, 0.75);
+          playerKart.yawVelocity = 0.0;
 
           const impact = Math.abs(playerKart.speed);
-          playerKart.speed = Math.min(playerKart.speed, 12.0);
+          playerKart.speed = Math.min(playerKart.speed, 16.0);
           
           const nowMs = performance.now();
           const isLaunchGrace = (window.raceLaunchGraceTimer > 0) || isStartingSequence;
@@ -9992,7 +10529,7 @@
 
           if (!isLaunchGrace && wallCooldown) {
             playerKart.lastWallHitTime = nowMs;
-            if (impact > 14.0) {
+            if (impact > 32.0) {
               triggerSpinout(playerKart);
             }
             
@@ -14110,15 +14647,20 @@ window.AIBrainManager = {
     if (isTcam) {
       camera.position.copy(targetCamPos); // Rock-steady, attached to chassis
     } else {
-      camera.position.lerp(targetCamPos, 0.14);
+      const camFollowAlpha = 1.0 - Math.exp(-10.0 * (window._lastFrameDelta || 0.016));
+      camera.position.lerp(targetCamPos, camFollowAlpha);
     }
  
-    // Dynamic FOV scaling based on speed & base FOV setting
+    // Smooth dynamic FOV scaling based on speed & base FOV setting
     const maxUpgradeSpeed = 40 + upgrades.speed * 4;
     const speedRatio = Math.min(1.0, Math.abs(playerKart.speed) / maxUpgradeSpeed);
     const baseF = window.baseFOV !== undefined ? window.baseFOV : 65;
-    camera.fov = THREE.MathUtils.lerp(baseF, baseF + 13, speedRatio);
-    camera.updateProjectionMatrix();
+    const targetFov = baseF + 13 * speedRatio;
+    const nextFov = THREE.MathUtils.lerp(camera.fov, targetFov, 1.0 - Math.exp(-8.0 * (window._lastFrameDelta || 0.016)));
+    if (Math.abs(camera.fov - nextFov) > 0.02) {
+      camera.fov = nextFov;
+      camera.updateProjectionMatrix();
+    }
  
     // Camera shake toggle at high speeds
     if (window.cameraShakeSetting !== false && Math.abs(playerKart.speed) > 28.0) {
@@ -14616,6 +15158,16 @@ window.AIBrainManager = {
     champagneParticles.length = 0;
   }
 
+  function getPostRaceStageTransform(localX, localY, localZ) {
+    const basePt = (typeof trackCurve !== 'undefined' && trackCurve) ? trackCurve.getPointAt(0.0) : new THREE.Vector3(-50, 0, 110);
+    const tang = (typeof trackCurve !== 'undefined' && trackCurve) ? trackCurve.getTangentAt(0.0).normalize() : new THREE.Vector3(0, 0, 1);
+    const right = new THREE.Vector3(-tang.z, 0, tang.x).normalize();
+    const pos = basePt.clone().addScaledVector(right, localX).addScaledVector(tang, localZ);
+    pos.y += localY;
+    return { pos, tang, right, heading: Math.atan2(tang.x, tang.z) };
+  }
+  window.getPostRaceStageTransform = getPostRaceStageTransform;
+
   function initPostRaceState(state) {
     const sorted = [...racers].sort((a, b) => getRacerScore(b) - getRacerScore(a));
     
@@ -14625,15 +15177,12 @@ window.AIBrainManager = {
     
     else if (state === "PARC_FERME") {
       // Park top 3 cars facing camera on start/finish straight
-      const positions = [
-        { x: -50, y: 0.1, z: 113 },
-        { x: -44, y: 0.1, z: 113 },
-        { x: -56, y: 0.1, z: 113 }
-      ];
+      const localXs = [0, 5.5, -5.5];
       for (let i = 0; i < 3; i++) {
         if (sorted[i] && sorted[i].mesh) {
-          sorted[i].mesh.position.set(positions[i].x, positions[i].y, positions[i].z);
-          sorted[i].mesh.rotation.set(0, Math.PI, 0); // Face camera
+          const tf = getPostRaceStageTransform(localXs[i], 0.1, 3.0);
+          sorted[i].mesh.position.copy(tf.pos);
+          sorted[i].mesh.rotation.set(0, tf.heading + Math.PI, 0);
           sorted[i].speed = 0.0;
         }
       }
@@ -14642,8 +15191,9 @@ window.AIBrainManager = {
       if (sorted[0]) {
         const teamColor = parseInt(F1_TEAMS[sorted[0].teamIndex || 0].color.replace('#', ''), 16);
         const driverModel = createChibiDriverModel(teamColor);
-        driverModel.position.set(-50, 0.45, 113.1);
-        driverModel.rotation.set(0, Math.PI, 0);
+        const tf = getPostRaceStageTransform(0, 0.45, 3.1);
+        driverModel.position.copy(tf.pos);
+        driverModel.rotation.set(0, tf.heading + Math.PI, 0);
         setDriverAnimation(driverModel, "IDLE");
         scene.add(driverModel);
         cutsceneDrivers.push({ mesh: driverModel, type: 'winner', isExited: false });
@@ -14654,9 +15204,10 @@ window.AIBrainManager = {
       // Setup winning driver standing beside car
       const teamColor = parseInt(F1_TEAMS[sorted[0].teamIndex || 0].color.replace('#', ''), 16);
       const driverModel = createChibiDriverModel(teamColor);
-      driverModel.position.set(-48.4, 0.1, 113.1); // Beside car
-      driverModel.rotation.set(0, Math.PI, 0);
-      setDriverAnimation(driverModel, "WALK"); // will walk to the crew
+      const tf = getPostRaceStageTransform(1.6, 0.1, 3.1);
+      driverModel.position.copy(tf.pos);
+      driverModel.rotation.set(0, tf.heading + Math.PI, 0);
+      setDriverAnimation(driverModel, "WALK");
       scene.add(driverModel);
       cutsceneDrivers.push({ mesh: driverModel, type: 'winner' });
       
@@ -14665,10 +15216,9 @@ window.AIBrainManager = {
       for (let c = 0; c < 4; c++) {
         const crewColor = crewColors[Math.floor(Math.random() * crewColors.length)];
         const crewModel = createChibiDriverModel(crewColor);
-        
-        // Walk in standby position
-        crewModel.position.set(-40 - c * 1.5, 0.1, 115.0);
-        crewModel.rotation.set(0, -Math.PI / 2, 0); // Facing left
+        const ctf = getPostRaceStageTransform(10.0 - c * 1.5, 0.1, 5.0);
+        crewModel.position.copy(ctf.pos);
+        crewModel.rotation.set(0, ctf.heading - Math.PI / 2, 0);
         setDriverAnimation(crewModel, "WALK");
         scene.add(crewModel);
         cutsceneCrew.push(crewModel);
@@ -14676,34 +15226,31 @@ window.AIBrainManager = {
     }
     
     else if (state === "PODIUM") {
-      // Spawn podium blocks
       const blockMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.8 });
-      // Heights: P1: 1.5, P2: 1.0, P3: 0.7
-      // X-positions: P2 (left): -52.2, P1 (center): -50.0, P3 (right): -47.8
       const blocksData = [
-        { rank: 1, x: -50.0, h: 1.5 },  // P1 Center
-        { rank: 2, x: -52.2, h: 1.0 },  // P2 Left
-        { rank: 3, x: -47.8, h: 0.7 }   // P3 Right
+        { rank: 1, lx: 0.0, h: 1.5 },
+        { rank: 2, lx: -2.2, h: 1.0 },
+        { rank: 3, lx: 2.2, h: 0.7 }
       ];
       
       blocksData.forEach(b => {
+        const tf = getPostRaceStageTransform(b.lx, b.h / 2, 0.0);
         const box = new THREE.Mesh(new THREE.BoxGeometry(1.6, b.h, 1.6), blockMat);
-        box.position.set(b.x, b.h / 2, 110.0);
+        box.position.copy(tf.pos);
+        box.rotation.y = tf.heading;
         scene.add(box);
         cutsceneBlocks.push(box);
       });
       
-      // Place top 3 drivers standing exactly on their block tops
-      // index 0 = winner (P1), index 1 = runner up (P2), index 2 = third (P3)
       const heights = [1.5, 1.0, 0.7];
-      const offsetsX = [-50.0, -52.2, -47.8];
+      const offsetsX = [0.0, -2.2, 2.2];
       for (let i = 0; i < 3; i++) {
         if (sorted[i]) {
           const teamColor = parseInt(F1_TEAMS[sorted[i].teamIndex || 0].color.replace('#', ''), 16);
           const driverModel = createChibiDriverModel(teamColor);
-          // Stand on top of the block
-          driverModel.position.set(offsetsX[i], heights[i], 110.0);
-          driverModel.rotation.set(0, Math.PI, 0); // Face camera
+          const tf = getPostRaceStageTransform(offsetsX[i], heights[i], 0.0);
+          driverModel.position.copy(tf.pos);
+          driverModel.rotation.set(0, tf.heading + Math.PI, 0);
           setDriverAnimation(driverModel, "IDLE");
           scene.add(driverModel);
           cutsceneDrivers.push({ mesh: driverModel, rank: i + 1, defaultHeight: heights[i], defaultX: offsetsX[i] });
@@ -14712,21 +15259,20 @@ window.AIBrainManager = {
     }
     
     else if (state === "TROPHY") {
-      // Podium setup first
       initPostRaceState("PODIUM");
-      postRaceState = "TROPHY"; // Force state name
+      postRaceState = "TROPHY";
       
-      // Spawn presenter walking in from right
-      const presenterColor = 0x1e293b; // dark suit
+      const presenterColor = 0x1e293b;
       cutscenePresenter = createChibiDriverModel(presenterColor);
-      cutscenePresenter.position.set(-44.0, 0.1, 110.0);
-      cutscenePresenter.rotation.set(0, -Math.PI / 2, 0); // Face left
+      const ptf = getPostRaceStageTransform(6.0, 0.1, 0.0);
+      cutscenePresenter.position.copy(ptf.pos);
+      cutscenePresenter.rotation.set(0, ptf.heading - Math.PI / 2, 0);
       setDriverAnimation(cutscenePresenter, "WALK");
       scene.add(cutscenePresenter);
       
-      // Gold trophy
       cutsceneTrophy = createGoldTrophy();
-      cutsceneTrophy.position.set(-44.5, 0.7, 110.0);
+      const ttf = getPostRaceStageTransform(5.5, 0.7, 0.0);
+      cutsceneTrophy.position.copy(ttf.pos);
       scene.add(cutsceneTrophy);
     }
     
@@ -14938,26 +15484,24 @@ window.AIBrainManager = {
     
     else if (postRaceState === "PARC_FERME") {
       const winnerDriver = cutsceneDrivers.find(d => d.type === 'winner');
+      const tfCam1 = window.getPostRaceStageTransform(0.0, 1.4, 4.5);
+      const tfLook1 = window.getPostRaceStageTransform(0.0, 0.5, 3.1);
       
       if (postRaceTimer < 3.0) {
-        camera.position.set(-50.0, 1.4, 114.5);
-        camera.lookAt(new THREE.Vector3(-50.0, 0.45, 113.1));
-        if (winnerDriver && winnerDriver.mesh) {
-          setDriverAnimation(winnerDriver.mesh, "IDLE");
-        }
+        camera.position.copy(tfCam1.pos);
+        camera.lookAt(tfLook1.pos);
+        if (winnerDriver && winnerDriver.mesh) setDriverAnimation(winnerDriver.mesh, "IDLE");
       } else if (postRaceTimer < 6.0) {
         const factor = Math.min(1.0, (postRaceTimer - 3.0) / 3.0);
         if (winnerDriver && winnerDriver.mesh) {
-          winnerDriver.mesh.position.y = THREE.MathUtils.lerp(0.45, 1.1, factor);
-          winnerDriver.mesh.position.x = THREE.MathUtils.lerp(-50, -48.4, factor);
-          if (factor > 0.8) {
-            winnerDriver.mesh.position.y = THREE.MathUtils.lerp(1.1, 0.1, (factor - 0.8) / 0.2);
-          }
+          const lx = THREE.MathUtils.lerp(0.0, 1.6, factor);
+          let ly = THREE.MathUtils.lerp(0.45, 1.1, factor);
+          if (factor > 0.8) ly = THREE.MathUtils.lerp(1.1, 0.1, (factor - 0.8) / 0.2);
+          winnerDriver.mesh.position.copy(window.getPostRaceStageTransform(lx, ly, 3.1).pos);
           setDriverAnimation(winnerDriver.mesh, "CELEBRATE");
         }
-        
-        camera.position.set(-45.0, 0.8, 115.5);
-        camera.lookAt(new THREE.Vector3(-50.0, 0.6, 113.1));
+        camera.position.copy(window.getPostRaceStageTransform(5.0, 0.9, 5.5).pos);
+        camera.lookAt(tfLook1.pos);
       } else {
         transitionToPostRaceState("CELEBRATION");
       }
@@ -14966,29 +15510,23 @@ window.AIBrainManager = {
     
     else if (postRaceState === "CELEBRATION") {
       const winnerDriver = cutsceneDrivers.find(d => d.type === 'winner');
-      
       if (postRaceTimer < 2.5) {
+        const f = postRaceTimer / 2.5;
         if (winnerDriver && winnerDriver.mesh) {
           setDriverAnimation(winnerDriver.mesh, "WALK");
-          winnerDriver.mesh.position.x = THREE.MathUtils.lerp(-48.4, -45.5, postRaceTimer / 2.5);
+          winnerDriver.mesh.position.copy(window.getPostRaceStageTransform(THREE.MathUtils.lerp(1.6, 4.5, f), 0.1, 3.1).pos);
         }
         cutsceneCrew.forEach((c, idx) => {
           setDriverAnimation(c, "WALK");
-          c.position.x = THREE.MathUtils.lerp(-40 - idx * 1.5, -42.5 + idx * 0.5, postRaceTimer / 2.5);
+          c.position.copy(window.getPostRaceStageTransform(THREE.MathUtils.lerp(10.0 - idx * 1.5, 6.5 + idx * 0.5, f), 0.1, 4.5).pos);
         });
-        
-        camera.position.set(-46.0, 0.8, 115.5);
-        camera.lookAt(new THREE.Vector3(-48.4, 0.5, 113.1));
+        camera.position.copy(window.getPostRaceStageTransform(4.0, 1.0, 6.5).pos);
+        camera.lookAt(window.getPostRaceStageTransform(2.0, 0.6, 3.5).pos);
       } else if (postRaceTimer < 6.0) {
-        if (winnerDriver && winnerDriver.mesh) {
-          setDriverAnimation(winnerDriver.mesh, "CELEBRATE");
-        }
-        cutsceneCrew.forEach(c => {
-          setDriverAnimation(c, "CLAP");
-        });
-        
-        camera.position.set(-45.0, 1.2, 116.8);
-        camera.lookAt(new THREE.Vector3(-43.5, 0.5, 114.5));
+        if (winnerDriver && winnerDriver.mesh) setDriverAnimation(winnerDriver.mesh, "CELEBRATE");
+        cutsceneCrew.forEach(c => setDriverAnimation(c, "CLAP"));
+        camera.position.copy(window.getPostRaceStageTransform(5.0, 1.3, 7.2).pos);
+        camera.lookAt(window.getPostRaceStageTransform(5.5, 0.6, 4.0).pos);
       } else {
         transitionToPostRaceState("PODIUM");
       }
@@ -14997,71 +15535,43 @@ window.AIBrainManager = {
     
     else if (postRaceState === "PODIUM") {
       const angle = clock.getElapsedTime() * 0.3;
-      camera.position.set(-50.0 + Math.sin(angle) * 4.5, 1.8, 110.0 + Math.cos(angle) * 4.5);
-      camera.lookAt(new THREE.Vector3(-50.0, 1.2, 110.0));
+      const center = window.getPostRaceStageTransform(0.0, 1.2, 0.0).pos;
+      camera.position.set(center.x + Math.sin(angle) * 4.5, center.y + 0.6, center.z + Math.cos(angle) * 4.5);
+      camera.lookAt(center);
       camera.updateProjectionMatrix();
-      
-      cutsceneDrivers.forEach((d) => {
-        if (d.mesh) {
-          if (d.rank === 1) {
-            setDriverAnimation(d.mesh, "CELEBRATE");
-          } else {
-            setDriverAnimation(d.mesh, "CLAP");
-          }
-        }
+      cutsceneDrivers.forEach(d => {
+        if (d.mesh) setDriverAnimation(d.mesh, d.rank === 1 ? "CELEBRATE" : "CLAP");
       });
-      
-      if (postRaceTimer >= 5.0) {
-        transitionToPostRaceState("TROPHY");
-      }
+      if (postRaceTimer >= 5.0) transitionToPostRaceState("TROPHY");
     }
     
     else if (postRaceState === "TROPHY") {
       const winnerDriver = cutsceneDrivers.find(d => d.rank === 1);
-      
       if (postRaceTimer < 3.0) {
         const factor = Math.min(1.0, postRaceTimer / 3.0);
         if (cutscenePresenter) {
-          cutscenePresenter.position.x = THREE.MathUtils.lerp(-44.0, -48.8, factor);
+          cutscenePresenter.position.copy(window.getPostRaceStageTransform(THREE.MathUtils.lerp(6.0, 1.2, factor), 0.1, 0.0).pos);
           setDriverAnimation(cutscenePresenter, "WALK");
         }
-        if (cutsceneTrophy) {
-          cutsceneTrophy.position.x = THREE.MathUtils.lerp(-44.5, -49.3, factor);
-        }
-        
-        camera.position.set(-47.0, 1.4, 113.0);
-        camera.lookAt(new THREE.Vector3(-50.0, 1.2, 110.0));
+        if (cutsceneTrophy) cutsceneTrophy.position.copy(window.getPostRaceStageTransform(THREE.MathUtils.lerp(5.5, 0.7, factor), 0.7, 0.0).pos);
+        camera.position.copy(window.getPostRaceStageTransform(3.0, 1.4, 3.2).pos);
+        camera.lookAt(window.getPostRaceStageTransform(0.0, 1.2, 0.0).pos);
       } else if (postRaceTimer < 5.0) {
         const factor = Math.min(1.0, (postRaceTimer - 3.0) / 2.0);
-        if (cutsceneTrophy) {
-          cutsceneTrophy.position.x = THREE.MathUtils.lerp(-49.3, -50.0, factor);
-          cutsceneTrophy.position.y = THREE.MathUtils.lerp(0.7, 2.0, factor); // Hand to P1 winner height
-        }
+        if (cutsceneTrophy) cutsceneTrophy.position.copy(window.getPostRaceStageTransform(THREE.MathUtils.lerp(0.7, 0.0, factor), THREE.MathUtils.lerp(0.7, 2.0, factor), 0.0).pos);
         if (cutscenePresenter) {
-          cutscenePresenter.position.x = THREE.MathUtils.lerp(-48.8, -44.0, factor);
+          cutscenePresenter.position.copy(window.getPostRaceStageTransform(THREE.MathUtils.lerp(1.2, 6.0, factor), 0.1, 0.0).pos);
           setDriverAnimation(cutscenePresenter, "WALK");
         }
-        
-        camera.position.set(-48.5, 1.2, 112.0);
-        camera.lookAt(new THREE.Vector3(-50.0, 1.3, 110.0));
+        camera.position.copy(window.getPostRaceStageTransform(1.5, 1.2, 2.5).pos);
+        camera.lookAt(window.getPostRaceStageTransform(0.0, 1.3, 0.0).pos);
       } else if (postRaceTimer < 8.0) {
         const factor = Math.min(1.0, (postRaceTimer - 5.0) / 3.0);
-        if (cutsceneTrophy) {
-          // Attached to winner's hands or raised above winner
-          cutsceneTrophy.position.set(-50.0, 2.0 + factor * 0.8, 110.1);
-        }
-        if (winnerDriver && winnerDriver.mesh) {
-          setDriverAnimation(winnerDriver.mesh, "RAISE_TROPHY");
-        }
-        
-        cutsceneDrivers.forEach(d => {
-          if (d.rank > 1 && d.mesh) {
-            setDriverAnimation(d.mesh, "CLAP");
-          }
-        });
-        
-        camera.position.set(-50.0, 1.6, 111.8);
-        camera.lookAt(new THREE.Vector3(-50.0, 2.2, 110.0));
+        if (cutsceneTrophy) cutsceneTrophy.position.copy(window.getPostRaceStageTransform(0.0, 2.0 + factor * 0.8, 0.1).pos);
+        if (winnerDriver && winnerDriver.mesh) setDriverAnimation(winnerDriver.mesh, "RAISE_TROPHY");
+        cutsceneDrivers.forEach(d => { if (d.rank > 1 && d.mesh) setDriverAnimation(d.mesh, "CLAP"); });
+        camera.position.copy(window.getPostRaceStageTransform(0.0, 1.6, 2.4).pos);
+        camera.lookAt(window.getPostRaceStageTransform(0.0, 2.2, 0.0).pos);
       } else {
         transitionToPostRaceState("CHAMPAGNE");
       }
@@ -15069,35 +15579,21 @@ window.AIBrainManager = {
     }
     
     else if (postRaceState === "CHAMPAGNE") {
+      const p1Pos = window.getPostRaceStageTransform(0.0, 1.4, 0.0).pos;
       cutsceneDrivers.forEach(d => {
         if (d.mesh) {
-          if (d.rank === 1) {
-            setDriverAnimation(d.mesh, "SPRAY_CHAMPAGNE");
-          } else {
-            setDriverAnimation(d.mesh, "HOLD_CHAMPAGNE");
-          }
-          
-          // Spawn particles from right hand bottle nozzle
+          setDriverAnimation(d.mesh, d.rank === 1 ? "SPRAY_CHAMPAGNE" : "HOLD_CHAMPAGNE");
           const nozzlePos = d.mesh.position.clone().add(new THREE.Vector3(d.rank === 1 ? 0.2 : -0.2, 0.9, 0.25));
-          const targetX = d.rank === 1 ? -52.0 + Math.random() * 4.0 : -50.0;
-          const dir = new THREE.Vector3(targetX - d.mesh.position.x, 0.3, 110.0 - d.mesh.position.z).normalize();
-          
-          if (Math.random() < 0.45) {
-            spawnChampagneSpray(nozzlePos, dir, 3);
-          }
+          const dir = p1Pos.clone().sub(d.mesh.position).add(new THREE.Vector3((Math.random() - 0.5) * 2.0, 0.3, 0)).normalize();
+          if (Math.random() < 0.45) spawnChampagneSpray(nozzlePos, dir, 3);
         }
       });
-      
       updateChampagneParticles(delta);
-      
       const angle = clock.getElapsedTime() * 0.65;
-      camera.position.set(-50.0 + Math.sin(angle) * 3.5, 2.0, 110.0 + Math.cos(angle) * 3.5);
-      camera.lookAt(new THREE.Vector3(-50.0, 1.4, 110.0));
+      camera.position.set(p1Pos.x + Math.sin(angle) * 3.5, p1Pos.y + 0.6, p1Pos.z + Math.cos(angle) * 3.5);
+      camera.lookAt(p1Pos);
       camera.updateProjectionMatrix();
-      
-      if (postRaceTimer >= 7.0) {
-        transitionToPostRaceState("FINAL_RESULTS");
-      }
+      if (postRaceTimer >= 7.0) transitionToPostRaceState("FINAL_RESULTS");
     }
 
     // Tick the character animations for all actors

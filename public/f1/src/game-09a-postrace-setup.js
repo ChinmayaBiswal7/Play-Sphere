@@ -180,6 +180,16 @@
     champagneParticles.length = 0;
   }
 
+  function getPostRaceStageTransform(localX, localY, localZ) {
+    const basePt = (typeof trackCurve !== 'undefined' && trackCurve) ? trackCurve.getPointAt(0.0) : new THREE.Vector3(-50, 0, 110);
+    const tang = (typeof trackCurve !== 'undefined' && trackCurve) ? trackCurve.getTangentAt(0.0).normalize() : new THREE.Vector3(0, 0, 1);
+    const right = new THREE.Vector3(-tang.z, 0, tang.x).normalize();
+    const pos = basePt.clone().addScaledVector(right, localX).addScaledVector(tang, localZ);
+    pos.y += localY;
+    return { pos, tang, right, heading: Math.atan2(tang.x, tang.z) };
+  }
+  window.getPostRaceStageTransform = getPostRaceStageTransform;
+
   function initPostRaceState(state) {
     const sorted = [...racers].sort((a, b) => getRacerScore(b) - getRacerScore(a));
     
@@ -189,15 +199,12 @@
     
     else if (state === "PARC_FERME") {
       // Park top 3 cars facing camera on start/finish straight
-      const positions = [
-        { x: -50, y: 0.1, z: 113 },
-        { x: -44, y: 0.1, z: 113 },
-        { x: -56, y: 0.1, z: 113 }
-      ];
+      const localXs = [0, 5.5, -5.5];
       for (let i = 0; i < 3; i++) {
         if (sorted[i] && sorted[i].mesh) {
-          sorted[i].mesh.position.set(positions[i].x, positions[i].y, positions[i].z);
-          sorted[i].mesh.rotation.set(0, Math.PI, 0); // Face camera
+          const tf = getPostRaceStageTransform(localXs[i], 0.1, 3.0);
+          sorted[i].mesh.position.copy(tf.pos);
+          sorted[i].mesh.rotation.set(0, tf.heading + Math.PI, 0);
           sorted[i].speed = 0.0;
         }
       }
@@ -206,8 +213,9 @@
       if (sorted[0]) {
         const teamColor = parseInt(F1_TEAMS[sorted[0].teamIndex || 0].color.replace('#', ''), 16);
         const driverModel = createChibiDriverModel(teamColor);
-        driverModel.position.set(-50, 0.45, 113.1);
-        driverModel.rotation.set(0, Math.PI, 0);
+        const tf = getPostRaceStageTransform(0, 0.45, 3.1);
+        driverModel.position.copy(tf.pos);
+        driverModel.rotation.set(0, tf.heading + Math.PI, 0);
         setDriverAnimation(driverModel, "IDLE");
         scene.add(driverModel);
         cutsceneDrivers.push({ mesh: driverModel, type: 'winner', isExited: false });
@@ -218,9 +226,10 @@
       // Setup winning driver standing beside car
       const teamColor = parseInt(F1_TEAMS[sorted[0].teamIndex || 0].color.replace('#', ''), 16);
       const driverModel = createChibiDriverModel(teamColor);
-      driverModel.position.set(-48.4, 0.1, 113.1); // Beside car
-      driverModel.rotation.set(0, Math.PI, 0);
-      setDriverAnimation(driverModel, "WALK"); // will walk to the crew
+      const tf = getPostRaceStageTransform(1.6, 0.1, 3.1);
+      driverModel.position.copy(tf.pos);
+      driverModel.rotation.set(0, tf.heading + Math.PI, 0);
+      setDriverAnimation(driverModel, "WALK");
       scene.add(driverModel);
       cutsceneDrivers.push({ mesh: driverModel, type: 'winner' });
       
@@ -229,10 +238,9 @@
       for (let c = 0; c < 4; c++) {
         const crewColor = crewColors[Math.floor(Math.random() * crewColors.length)];
         const crewModel = createChibiDriverModel(crewColor);
-        
-        // Walk in standby position
-        crewModel.position.set(-40 - c * 1.5, 0.1, 115.0);
-        crewModel.rotation.set(0, -Math.PI / 2, 0); // Facing left
+        const ctf = getPostRaceStageTransform(10.0 - c * 1.5, 0.1, 5.0);
+        crewModel.position.copy(ctf.pos);
+        crewModel.rotation.set(0, ctf.heading - Math.PI / 2, 0);
         setDriverAnimation(crewModel, "WALK");
         scene.add(crewModel);
         cutsceneCrew.push(crewModel);
@@ -240,34 +248,31 @@
     }
     
     else if (state === "PODIUM") {
-      // Spawn podium blocks
       const blockMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.8 });
-      // Heights: P1: 1.5, P2: 1.0, P3: 0.7
-      // X-positions: P2 (left): -52.2, P1 (center): -50.0, P3 (right): -47.8
       const blocksData = [
-        { rank: 1, x: -50.0, h: 1.5 },  // P1 Center
-        { rank: 2, x: -52.2, h: 1.0 },  // P2 Left
-        { rank: 3, x: -47.8, h: 0.7 }   // P3 Right
+        { rank: 1, lx: 0.0, h: 1.5 },
+        { rank: 2, lx: -2.2, h: 1.0 },
+        { rank: 3, lx: 2.2, h: 0.7 }
       ];
       
       blocksData.forEach(b => {
+        const tf = getPostRaceStageTransform(b.lx, b.h / 2, 0.0);
         const box = new THREE.Mesh(new THREE.BoxGeometry(1.6, b.h, 1.6), blockMat);
-        box.position.set(b.x, b.h / 2, 110.0);
+        box.position.copy(tf.pos);
+        box.rotation.y = tf.heading;
         scene.add(box);
         cutsceneBlocks.push(box);
       });
       
-      // Place top 3 drivers standing exactly on their block tops
-      // index 0 = winner (P1), index 1 = runner up (P2), index 2 = third (P3)
       const heights = [1.5, 1.0, 0.7];
-      const offsetsX = [-50.0, -52.2, -47.8];
+      const offsetsX = [0.0, -2.2, 2.2];
       for (let i = 0; i < 3; i++) {
         if (sorted[i]) {
           const teamColor = parseInt(F1_TEAMS[sorted[i].teamIndex || 0].color.replace('#', ''), 16);
           const driverModel = createChibiDriverModel(teamColor);
-          // Stand on top of the block
-          driverModel.position.set(offsetsX[i], heights[i], 110.0);
-          driverModel.rotation.set(0, Math.PI, 0); // Face camera
+          const tf = getPostRaceStageTransform(offsetsX[i], heights[i], 0.0);
+          driverModel.position.copy(tf.pos);
+          driverModel.rotation.set(0, tf.heading + Math.PI, 0);
           setDriverAnimation(driverModel, "IDLE");
           scene.add(driverModel);
           cutsceneDrivers.push({ mesh: driverModel, rank: i + 1, defaultHeight: heights[i], defaultX: offsetsX[i] });
@@ -276,21 +281,20 @@
     }
     
     else if (state === "TROPHY") {
-      // Podium setup first
       initPostRaceState("PODIUM");
-      postRaceState = "TROPHY"; // Force state name
+      postRaceState = "TROPHY";
       
-      // Spawn presenter walking in from right
-      const presenterColor = 0x1e293b; // dark suit
+      const presenterColor = 0x1e293b;
       cutscenePresenter = createChibiDriverModel(presenterColor);
-      cutscenePresenter.position.set(-44.0, 0.1, 110.0);
-      cutscenePresenter.rotation.set(0, -Math.PI / 2, 0); // Face left
+      const ptf = getPostRaceStageTransform(6.0, 0.1, 0.0);
+      cutscenePresenter.position.copy(ptf.pos);
+      cutscenePresenter.rotation.set(0, ptf.heading - Math.PI / 2, 0);
       setDriverAnimation(cutscenePresenter, "WALK");
       scene.add(cutscenePresenter);
       
-      // Gold trophy
       cutsceneTrophy = createGoldTrophy();
-      cutsceneTrophy.position.set(-44.5, 0.7, 110.0);
+      const ttf = getPostRaceStageTransform(5.5, 0.7, 0.0);
+      cutsceneTrophy.position.copy(ttf.pos);
       scene.add(cutsceneTrophy);
     }
     

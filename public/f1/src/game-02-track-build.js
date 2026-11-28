@@ -56,63 +56,97 @@
     buildScenery();
     buildGrandstandsAndSponsors();
 
-    // Validate placement of all decorative scene objects to ensure none are on the racing surface
+    // Validate placement of all decorative scene objects to ensure none encroach on the racing surface or pit lane
     const objectsToRemove = [];
+    const checkPointClearance = (pt) => {
+      if (typeof getDistanceToTrack === 'function' && getDistanceToTrack(pt) < 11.2) return false;
+      if (typeof window.findNearestTrackProjection === 'function') {
+        const proj = window.findNearestTrackProjection(pt);
+        if (proj && Math.abs(proj.lateralOffset) < 11.2) return false;
+      }
+      if (typeof pitCurve !== 'undefined' && pitCurve) {
+        const pitPts = pitCurve.getPoints(60);
+        for (let k = 0; k < pitPts.length; k++) {
+          const dx = pt.x - pitPts[k].x;
+          const dz = pt.z - pitPts[k].z;
+          if (dx * dx + dz * dz < 64.0) return false; // < 8m from pit lane centerline
+        }
+      }
+      return true;
+    };
+
     function validateTrackObjectPlacement(object) {
       if (!object) return;
-      const worldPosition = new THREE.Vector3();
-      object.getWorldPosition(worldPosition);
-
-      if (typeof window.findNearestTrackProjection !== 'function') return;
-      const projection = window.findNearestTrackProjection(worldPosition);
-      if (!projection) return;
-
-      // Track half width is 8.0 meters
-      if (Math.abs(projection.lateralOffset) < 8.0) {
-        console.warn(
-          "[OBJECT ON RACING SURFACE REMOVED]",
-          {
-            name: object.name,
-            uuid: object.uuid,
-            offset: projection.lateralOffset,
-            position: worldPosition
-          }
-        );
-        objectsToRemove.push(object);
+      const box = new THREE.Box3().setFromObject(object);
+      if (box.isEmpty()) {
+        const worldPosition = new THREE.Vector3();
+        object.getWorldPosition(worldPosition);
+        if (!checkPointClearance(worldPosition)) objectsToRemove.push(object);
+        return;
+      }
+      const center = new THREE.Vector3();
+      box.getCenter(center);
+      const testPts = [
+        center,
+        new THREE.Vector3(box.min.x, center.y, box.min.z),
+        new THREE.Vector3(box.max.x, center.y, box.min.z),
+        new THREE.Vector3(box.min.x, center.y, box.max.z),
+        new THREE.Vector3(box.max.x, center.y, box.max.z)
+      ];
+      for (let i = 0; i < testPts.length; i++) {
+        if (!checkPointClearance(testPts[i])) {
+          console.warn("[OBJECT ON RACING SURFACE REMOVED]", { name: object.name, pos: center });
+          objectsToRemove.push(object);
+          return;
+        }
       }
     }
 
-    // Traverse the scene and validate decorative placements
-    scene.traverse(object => {
+    // Traverse top-level decorative scene objects and validate bounding-box clearance
+    scene.children.forEach(object => {
       if (!object) return;
+      const name = (object.name || "").toLowerCase();
       if (
         object.userData?.isRoad ||
         object.userData?.isTrackSurface ||
-        object.name === "skyDome" ||
-        object.name === "ground" ||
-        object.name === "pitGuideLine" ||
+        name === "skydome" ||
+        name === "ground" ||
+        name === "pitguideline" ||
+        name.includes("gantry") ||
+        name.includes("tunnel") ||
+        name.includes("yas_hotel") ||
+        name.includes("lake") ||
+        name.includes("sea") ||
+        name.includes("marina") ||
+        name.includes("ocean") ||
+        name.includes("mountain_ring") ||
         object.userData?.colliderType === "CAR"
       ) {
         return;
       }
-      
-      const name = (object.name || "").toLowerCase();
-      const parentName = (object.parent?.name || "").toLowerCase();
       if (
         name.includes("bush") ||
         name.includes("tree") ||
         name.includes("chalet") ||
         name.includes("grandstand") ||
         name.includes("billboard") ||
+        name.includes("floodlight") ||
+        name.includes("marshal") ||
         name.includes("post") ||
         name.includes("bldg") ||
         name.includes("building") ||
         name.includes("tower") ||
-        parentName.includes("scenery") ||
-        parentName.includes("city") ||
-        parentName.includes("monaco")
+        name.includes("scenery") ||
+        name.includes("city") ||
+        name.includes("monaco") ||
+        name.includes("yacht") ||
+        name.includes("pool")
       ) {
-        validateTrackObjectPlacement(object);
+        if (object.isGroup && (name.includes("city") || name.includes("skyline") || name.includes("yacht"))) {
+          object.children.forEach(child => validateTrackObjectPlacement(child));
+        } else {
+          validateTrackObjectPlacement(object);
+        }
       }
     });
 

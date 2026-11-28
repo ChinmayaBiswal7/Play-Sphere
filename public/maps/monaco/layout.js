@@ -57,17 +57,17 @@ window.MONACO = {
     // ── 6. Turn 5: Mirabeau Haute (Turn plunging steeply downhill) ──
     new THREE.Vector3(434.8, 31.0, 82.0),
     new THREE.Vector3(443.0, 25.0, 123.1),
-    new THREE.Vector3(426.6, 20.0, 155.9),
+    new THREE.Vector3(426.6, 20.0, 152.0),
 
-    // ── 7. Turn 6: Fairmont Hairpin (180° tightest hairpin in F1 around Fairmont hotel) ──
-    new THREE.Vector3(406.9, 17.0, 180.5),
-    new THREE.Vector3(426.6, 14.8, 210.0),
-    new THREE.Vector3(449.6, 13.5, 196.9),
-    new THREE.Vector3(426.6, 12.0, 167.4),
+    // ── 7. Turn 6: Fairmont Hairpin (180° tightest hairpin in F1 around Fairmont hotel — clean non-overlapping loop) ──
+    new THREE.Vector3(405.0, 17.0, 170.0),
+    new THREE.Vector3(435.0, 14.8, 224.0),
+    new THREE.Vector3(472.0, 13.5, 208.0),
+    new THREE.Vector3(452.0, 12.0, 182.0),
 
     // ── 8. Turn 7: Mirabeau Bas (Flick continuing downhill) ──
-    new THREE.Vector3(402.0, 9.5, 177.2),
-    new THREE.Vector3(385.6, 7.0, 205.1),
+    new THREE.Vector3(402.0, 9.5, 206.0),
+    new THREE.Vector3(385.6, 7.0, 222.0),
 
     // ── 9. Turn 8: Portier (Turn leading to tunnel entrance at sea level) ──
     new THREE.Vector3(361.0, 4.5, 233.0),

@@ -324,8 +324,54 @@ function closeDashboardModals() {
         }
       }
 
-      if (data.btn === 'cross' || data.btn === 'triangle' || data.btn === 'circle' || data.btn === 'square') {
-        if (typeof window.triggerBatSwing === 'function') window.triggerBatSwing();
+      // Context-aware Cricket PS DualSense button routing + tactile haptics
+      const isActionBtn = (data.btn === 'cross' || data.btn === 'triangle' || data.btn === 'circle' || data.btn === 'square');
+      if (data.btn === 'options') {
+        if (typeof window.togglePause === 'function') window.togglePause();
+        if (typeof window.vibrateController === 'function') window.vibrateController(20);
+      } else if (window.lbwAppealActive) {
+        if (data.btn === 'cross' || data.btn === 'triangle') {
+          if (typeof window.makeLBWAppeal === 'function') window.makeLBWAppeal();
+          if (typeof window.vibrateController === 'function') window.vibrateController([40, 20, 40]);
+        } else if (data.btn === 'circle') {
+          if (typeof window.declineLBWAppeal === 'function') window.declineLBWAppeal();
+        }
+      } else if (data.btn === 'cross' && window.entranceCutsceneActive) {
+        if (typeof window.skipEntranceCutscene === 'function') window.skipEntranceCutscene();
+      } else if (data.btn === 'cross' && window.wicketCutsceneActive && window.gameState !== window.STATES?.REPLAY) {
+        if (typeof window.skipWicketCutscene === 'function') window.skipWicketCutscene();
+      } else if (window.MATCH && window.MATCH.userIsBatting) {
+        if (isActionBtn) {
+          if (typeof window.triggerBatSwing === 'function') window.triggerBatSwing();
+        } else if (data.btn === 'r1') {
+          if (typeof window.callRun === 'function') window.callRun();
+          if (typeof window.vibrateController === 'function') window.vibrateController(25);
+        } else if (data.btn === 'l1') {
+          if (typeof window.cancelRun === 'function') window.cancelRun();
+          if (typeof window.vibrateController === 'function') window.vibrateController([25, 20, 25]);
+        }
+      } else if (window.MATCH && !window.MATCH.userIsBatting && window.gameState === window.STATES?.BOWL_READY) {
+        if (data.btn === 'cross' || data.btn === 'r2') {
+          if (window.currentBowlingStep === window.BOWLING_STEPS?.SELECT_LOCATION) {
+            if (typeof window.startBallTypeSelection === 'function') window.startBallTypeSelection();
+            if (typeof window.vibrateController === 'function') window.vibrateController(25);
+          } else if (window.currentBowlingStep === window.BOWLING_STEPS?.SELECT_BALL_TYPE) {
+            if (typeof window.startReleaseMeter === 'function') window.startReleaseMeter();
+            if (typeof window.vibrateController === 'function') window.vibrateController(30);
+          } else if (window.currentBowlingStep === window.BOWLING_STEPS?.RELEASE_METER && !window.MATCH.bowlerReleasePressed) {
+            if (typeof window.triggerBowlingRelease === 'function') window.triggerBowlingRelease();
+            if (typeof window.vibrateController === 'function') window.vibrateController([45, 15, 30]);
+          }
+        } else if (data.btn === 'r1' && window.currentBowlingStep === window.BOWLING_STEPS?.SELECT_BALL_TYPE) {
+          if (typeof window.cycleWheelSelection === 'function') window.cycleWheelSelection(1);
+          if (typeof window.vibrateController === 'function') window.vibrateController(18);
+        } else if (data.btn === 'l1' && window.currentBowlingStep === window.BOWLING_STEPS?.SELECT_BALL_TYPE) {
+          if (typeof window.cycleWheelSelection === 'function') window.cycleWheelSelection(-1);
+          if (typeof window.vibrateController === 'function') window.vibrateController(18);
+        } else if (data.btn === 'l2' && window.currentBowlingStep === window.BOWLING_STEPS?.SELECT_BALL_TYPE) {
+          if (typeof window.toggleBowlingVariations === 'function') window.toggleBowlingVariations();
+          if (typeof window.vibrateController === 'function') window.vibrateController(22);
+        }
       }
     } else if (data.type === 'btnUp') {
       updateButtonState(data.btn, false);

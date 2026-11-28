@@ -447,17 +447,21 @@ function deflectBall(runs, isLofted, timingClass, isDefensive) {
     if (timingClass === 'perfect') {
       hitPower *= 1.3;
       vy = isLofted ? 12 : 0.3 + Math.random() * 0.3;
+      if (typeof window.vibrateController === 'function') window.vibrateController([80, 25, 110]);
     } else if (timingClass === 'good') {
       hitPower *= 1.1;
       vy = isLofted ? 9 : 0.7 + Math.random() * 0.5;
+      if (typeof window.vibrateController === 'function') window.vibrateController([45]);
     } else if (timingClass === 'early' || timingClass === 'late') {
       hitPower *= 0.6;
       deflectionOffset = (Math.random() - 0.5) * 0.3;
       vy = isLofted ? 7.5 : 0.4 + Math.random() * 0.5;
+      if (typeof window.vibrateController === 'function') window.vibrateController([35, 30, 35]);
     } else if (timingClass === 'veryearly' || timingClass === 'verylate') {
       hitPower *= 0.35;
       deflectionOffset = (Math.random() - 0.5) * 0.6;
       vy = isLofted ? 5.5 + Math.random() * 2.5 : 0.3 + Math.random() * 0.4;
+      if (typeof window.vibrateController === 'function') window.vibrateController([25, 25, 25]);
     }
   }
 

@@ -243,10 +243,42 @@
       if (ctrl.drs) {
         phoneDrsPressed = true;
       }
+      if (ctrl.drift) {
+        phoneDrift = true;
+      }
+      if (ctrl.neutral) {
+        if (!window._lastPhoneNeutral) {
+          window._lastPhoneNeutral = true;
+          currentGear = 0;
+          if (typeof triggerShiftIgnitionCut === 'function') triggerShiftIgnitionCut();
+          if (typeof window.triggerPhoneVibration === 'function') window.triggerPhoneVibration([35, 25, 35]);
+        }
+      } else {
+        window._lastPhoneNeutral = false;
+      }
+      if (ctrl.brakeBiasUp) {
+        if (!window._lastPhoneBbUp) {
+          window._lastPhoneBbUp = true;
+          window.f1BrakeBias = Math.min(62.0, (window.f1BrakeBias || 56.0) + 1.0);
+          if (typeof window.triggerPhoneVibration === 'function') window.triggerPhoneVibration(20);
+        }
+      } else {
+        window._lastPhoneBbUp = false;
+      }
+      if (ctrl.brakeBiasDown) {
+        if (!window._lastPhoneBbDown) {
+          window._lastPhoneBbDown = true;
+          window.f1BrakeBias = Math.max(50.0, (window.f1BrakeBias || 56.0) - 1.0);
+          if (typeof window.triggerPhoneVibration === 'function') window.triggerPhoneVibration(20);
+        }
+      } else {
+        window._lastPhoneBbDown = false;
+      }
       if (ctrl.pitLimiter) {
         if (!window._lastPhonePitLimiter) {
           window._lastPhonePitLimiter = true;
           if (typeof togglePitLimiterManual === 'function') togglePitLimiterManual();
+          if (typeof window.triggerPhoneVibration === 'function') window.triggerPhoneVibration([30, 20, 30]);
         }
       } else {
         window._lastPhonePitLimiter = false;
@@ -255,11 +287,15 @@
         if (!window._lastPhoneRadio) {
           window._lastPhoneRadio = true;
           if (typeof window.toggleVoiceListening === 'function') window.toggleVoiceListening();
+          if (typeof window.triggerPhoneVibration === 'function') window.triggerPhoneVibration(25);
         }
       } else {
         window._lastPhoneRadio = false;
       }
       if (ctrl.overtake && window.overtakeModeEligible && window.ersBatteryLevel > 5.0) {
+        if (!window.overtakeModeActive && typeof window.triggerPhoneVibration === 'function') {
+          window.triggerPhoneVibration([40, 20, 60]);
+        }
         window.overtakeModeActive = true;
       }
       if (ctrl.btnR1) {
@@ -314,6 +350,7 @@
     if (gamepadUpshiftPressed && !window.lastGamepadUpshift && isRaceActive && !isPitStopActive) {
       if (typeof window.f1ManualUpshift === 'function') {
         window.f1ManualUpshift();
+        if (typeof window.triggerPhoneVibration === 'function') window.triggerPhoneVibration(22);
       }
     }
 
@@ -321,6 +358,7 @@
     if (gamepadDownshiftPressed && !window.lastGamepadDownshift && isRaceActive && !isPitStopActive) {
       if (typeof window.f1ManualDownshift === 'function') {
         window.f1ManualDownshift();
+        if (typeof window.triggerPhoneVibration === 'function') window.triggerPhoneVibration(22);
       }
     }
 
@@ -333,11 +371,33 @@
     const throttleInput = Math.min(1.0, Math.max(keys.w || keys.ArrowUp ? 1.0 : 0.0, gpThrottle, phoneThrottle));
     const brakeInput = Math.min(1.0, Math.max(keys.s || keys.ArrowDown ? 1.0 : 0.0, gpBrake, phoneBrake));
 
-    // Lock player speed & gear in starting sequence countdown, grid waiting states, or when retired/disabled
-    if (isStartingSequence || playerKart.retired || !playerKart.controlsEnabled || window.raceState === "RACE_GRID_WAIT" || window.raceState === "RACE_LIGHTS") {
+    // During starting lights countdown: lock speed = 0, but allow revving engine & staging Neutral / 1st gear!
+    if (isStartingSequence || window.raceState === "RACE_GRID_WAIT" || window.raceState === "RACE_LIGHTS") {
       playerKart.speed = 0.0;
-      currentGear = 0; // Lock to Neutral!
-      currentRPM = 1000 + Math.random() * 150; // Idle revs
+      if (gamepadUpshiftPressed && !window.lastGamepadUpshift && currentGear < 1) {
+        currentGear = 1;
+        if (typeof window.triggerPhoneVibration === 'function') window.triggerPhoneVibration(22);
+      }
+      if (gamepadDownshiftPressed && !window.lastGamepadDownshift && currentGear > 0) {
+        currentGear = 0;
+        if (typeof window.triggerPhoneVibration === 'function') window.triggerPhoneVibration(22);
+      }
+      window.lastGamepadUpshift = gamepadUpshiftPressed;
+      window.lastGamepadDownshift = gamepadDownshiftPressed;
+
+      const targetRev = 1400 + throttleInput * 12100 + Math.random() * 180;
+      currentRPM = THREE.MathUtils.lerp(currentRPM || 1400, targetRev, Math.min(1.0, delta * 10.0));
+      if (window.ApexAudio && typeof window.ApexAudio.updateEnginePitch === 'function') {
+        window.ApexAudio.updateEnginePitch(currentRPM);
+      }
+      if (typeof updateTelemetryHUD === 'function') updateTelemetryHUD();
+      return;
+    }
+
+    if (playerKart.retired || !playerKart.controlsEnabled) {
+      playerKart.speed = 0.0;
+      currentGear = 0;
+      currentRPM = 1000 + Math.random() * 150;
       return;
     }
 
@@ -1064,15 +1124,15 @@
     // ── Progressive Steering & Yaw Inertia Physics ───────────────────
     if (!playerKart.handling) {
       playerKart.handling = {
-        wheelBase: 3.6,
-        steeringBuildRate: 2.2,
-        steeringReturnRate: 4.5,
-        physicsMaxSteer: THREE.MathUtils.degToRad(13), // 13° authentic F1 lock
-        visualMaxSteer: THREE.MathUtils.degToRad(20),
-        yawResponseLowSpeed: 2.2,
-        yawResponseHighSpeed: 3.8,
-        yawDamping: 6.0,
-        steeringCurveExponent: 2.2 // progressive curve: micro-precision on small stick movements
+        wheelBase: 3.4,
+        steeringBuildRate: 5.5,
+        steeringReturnRate: 9.0,
+        physicsMaxSteer: THREE.MathUtils.degToRad(16.5), // Crisp cornering lock
+        visualMaxSteer: THREE.MathUtils.degToRad(22),
+        yawResponseLowSpeed: 6.5,
+        yawResponseHighSpeed: 8.5,
+        yawDamping: 8.5,
+        steeringCurveExponent: 1.45 // Balanced micro-precision without sluggish deadzone
       };
     }
     const hConfig = playerKart.handling;
@@ -1082,7 +1142,7 @@
     // Steering authority decreases smoothly as speed increases
     const steeringAuthority = THREE.MathUtils.lerp(
       1.0,
-      0.35,
+      0.48,
       Math.pow(steerSpeedRatio, 0.85)
     );
 
@@ -1108,7 +1168,7 @@
 
     // Filter steering input with speed-dependent build rate
     if (playerKart.filteredSteeringInput === undefined) playerKart.filteredSteeringInput = 0.0;
-    const effectiveBuildRate = THREE.MathUtils.lerp(hConfig.steeringBuildRate, 1.4, steerSpeedRatio);
+    const effectiveBuildRate = THREE.MathUtils.lerp(hConfig.steeringBuildRate, 3.8, steerSpeedRatio);
     const steerRate = (rawSteeringInput === 0.0) ? hConfig.steeringReturnRate : effectiveBuildRate;
 
     playerKart.filteredSteeringInput = THREE.MathUtils.lerp(
@@ -1122,12 +1182,12 @@
     const steeringMagnitude = Math.abs(playerKart.filteredSteeringInput);
     const curvedSteeringInput = steeringSign * Math.pow(steeringMagnitude, hConfig.steeringCurveExponent);
 
-    // Calculate target steering angle (up to 16° in garage exit, 13° on track)
-    const currentMaxSteer = isLowSpeedManoeuvre ? THREE.MathUtils.degToRad(16) : hConfig.physicsMaxSteer;
+    // Calculate target steering angle (up to 20° in garage exit, 16.5° on track)
+    const currentMaxSteer = isLowSpeedManoeuvre ? THREE.MathUtils.degToRad(20) : hConfig.physicsMaxSteer;
     const targetSteeringAngle = curvedSteeringInput * currentMaxSteer * steeringAuthority * (window.dmgSteerAgility || 1.0);
 
     // Smooth steering rack movement
-    const steeringRackSpeed = THREE.MathUtils.lerp(5.5, 2.8, steerSpeedRatio);
+    const steeringRackSpeed = THREE.MathUtils.lerp(12.0, 8.0, steerSpeedRatio);
     if (playerKart.steeringAngle === undefined) playerKart.steeringAngle = 0.0;
     playerKart.steeringAngle = THREE.MathUtils.lerp(
       playerKart.steeringAngle,
@@ -1173,8 +1233,8 @@
       playerKart.yawVelocity *= Math.exp(-hConfig.yawDamping * delta);
     }
 
-    // Clamp maximum yaw rate to prevent spinning out from small movements
-    const maxYawRate = THREE.MathUtils.lerp(0.85, 0.42, steerSpeedRatio);
+    // Clamp maximum yaw rate to prevent spinning out from small movements while allowing tight hairpins
+    const maxYawRate = THREE.MathUtils.lerp(1.25, 0.68, steerSpeedRatio);
     playerKart.yawVelocity = THREE.MathUtils.clamp(playerKart.yawVelocity, -maxYawRate, maxYawRate);
 
     // Apply yaw velocity to heading
@@ -1216,7 +1276,6 @@
 
     // Set model rotation first so getPlayerForward has the latest quaternion
     playerKart.mesh.rotation.y = playerKart.heading + playerKart.driftAngle * 1.2 + (playerKart.spinAngle || 0.0);
-    playerKart.mesh.rotation.x = 0;
     playerKart.mesh.rotation.z = (playerKart.spinoutTime > 0) ? playerKart.mesh.rotation.z : 0;
 
     // authoritatively update position in world-space based on speed and heading
@@ -1301,22 +1360,24 @@
             }
           }
         } else {
-          // Push back from wall barrier (Armco)
-          const correctedOffset = Math.sign(playerKart.sideOffset) * 10.65;
+          // Push back from wall barrier (Armco) cleanly so car glides along wall instead of re-clipping
+          const wallLimit = (typeof activeTrack !== 'undefined' && activeTrack === 4) ? 8.6 : 9.8;
+          const correctedOffset = Math.sign(playerKart.sideOffset) * wallLimit;
           playerKart.sideOffset = correctedOffset;
           
           // Position correction in world space
-          const pt = trackCurve.getPointAt(playerKart.currentOffset);
+          const pt = trackCurve.getPointAt(playerKart.currentOffset).clone();
           const tang = trackCurve.getTangentAt(playerKart.currentOffset).normalize();
           const norm = new THREE.Vector3(-tang.z, 0, tang.x).normalize();
           playerKart.mesh.position.copy(pt.add(norm.multiplyScalar(correctedOffset)));
           
-          // Heading response: rotate heading slightly back parallel to track tangent
+          // Heading response: strongly align heading parallel to track tangent to avoid getting stuck in wall
           const targetHeading = Math.atan2(tang.x, tang.z);
-          playerKart.heading = lerpHeading(playerKart.heading, targetHeading, 0.45);
+          playerKart.heading = lerpHeading(playerKart.heading, targetHeading, 0.75);
+          playerKart.yawVelocity = 0.0;
 
           const impact = Math.abs(playerKart.speed);
-          playerKart.speed = Math.min(playerKart.speed, 12.0);
+          playerKart.speed = Math.min(playerKart.speed, 16.0);
           
           const nowMs = performance.now();
           const isLaunchGrace = (window.raceLaunchGraceTimer > 0) || isStartingSequence;
@@ -1324,7 +1385,7 @@
 
           if (!isLaunchGrace && wallCooldown) {
             playerKart.lastWallHitTime = nowMs;
-            if (impact > 14.0) {
+            if (impact > 32.0) {
               triggerSpinout(playerKart);
             }
             

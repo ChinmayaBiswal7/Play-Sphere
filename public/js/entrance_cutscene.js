@@ -6,6 +6,7 @@ window.entranceCutsceneTime = 0;
 function startEntranceCutscene() {
   window.entranceCutsceneActive = true;
   window.entranceCutsceneTime = 0;
+  if (typeof window.resetPlayerCardCache === 'function') window.resetPlayerCardCache();
   if (typeof window.setGameState === 'function') window.setGameState(window.STATES.CUTSCENE);
 
   if (window.fielders) {

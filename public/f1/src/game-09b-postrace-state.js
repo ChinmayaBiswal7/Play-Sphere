@@ -60,26 +60,24 @@
     
     else if (postRaceState === "PARC_FERME") {
       const winnerDriver = cutsceneDrivers.find(d => d.type === 'winner');
+      const tfCam1 = window.getPostRaceStageTransform(0.0, 1.4, 4.5);
+      const tfLook1 = window.getPostRaceStageTransform(0.0, 0.5, 3.1);
       
       if (postRaceTimer < 3.0) {
-        camera.position.set(-50.0, 1.4, 114.5);
-        camera.lookAt(new THREE.Vector3(-50.0, 0.45, 113.1));
-        if (winnerDriver && winnerDriver.mesh) {
-          setDriverAnimation(winnerDriver.mesh, "IDLE");
-        }
+        camera.position.copy(tfCam1.pos);
+        camera.lookAt(tfLook1.pos);
+        if (winnerDriver && winnerDriver.mesh) setDriverAnimation(winnerDriver.mesh, "IDLE");
       } else if (postRaceTimer < 6.0) {
         const factor = Math.min(1.0, (postRaceTimer - 3.0) / 3.0);
         if (winnerDriver && winnerDriver.mesh) {
-          winnerDriver.mesh.position.y = THREE.MathUtils.lerp(0.45, 1.1, factor);
-          winnerDriver.mesh.position.x = THREE.MathUtils.lerp(-50, -48.4, factor);
-          if (factor > 0.8) {
-            winnerDriver.mesh.position.y = THREE.MathUtils.lerp(1.1, 0.1, (factor - 0.8) / 0.2);
-          }
+          const lx = THREE.MathUtils.lerp(0.0, 1.6, factor);
+          let ly = THREE.MathUtils.lerp(0.45, 1.1, factor);
+          if (factor > 0.8) ly = THREE.MathUtils.lerp(1.1, 0.1, (factor - 0.8) / 0.2);
+          winnerDriver.mesh.position.copy(window.getPostRaceStageTransform(lx, ly, 3.1).pos);
           setDriverAnimation(winnerDriver.mesh, "CELEBRATE");
         }
-        
-        camera.position.set(-45.0, 0.8, 115.5);
-        camera.lookAt(new THREE.Vector3(-50.0, 0.6, 113.1));
+        camera.position.copy(window.getPostRaceStageTransform(5.0, 0.9, 5.5).pos);
+        camera.lookAt(tfLook1.pos);
       } else {
         transitionToPostRaceState("CELEBRATION");
       }
@@ -88,29 +86,23 @@
     
     else if (postRaceState === "CELEBRATION") {
       const winnerDriver = cutsceneDrivers.find(d => d.type === 'winner');
-      
       if (postRaceTimer < 2.5) {
+        const f = postRaceTimer / 2.5;
         if (winnerDriver && winnerDriver.mesh) {
           setDriverAnimation(winnerDriver.mesh, "WALK");
-          winnerDriver.mesh.position.x = THREE.MathUtils.lerp(-48.4, -45.5, postRaceTimer / 2.5);
+          winnerDriver.mesh.position.copy(window.getPostRaceStageTransform(THREE.MathUtils.lerp(1.6, 4.5, f), 0.1, 3.1).pos);
         }
         cutsceneCrew.forEach((c, idx) => {
           setDriverAnimation(c, "WALK");
-          c.position.x = THREE.MathUtils.lerp(-40 - idx * 1.5, -42.5 + idx * 0.5, postRaceTimer / 2.5);
+          c.position.copy(window.getPostRaceStageTransform(THREE.MathUtils.lerp(10.0 - idx * 1.5, 6.5 + idx * 0.5, f), 0.1, 4.5).pos);
         });
-        
-        camera.position.set(-46.0, 0.8, 115.5);
-        camera.lookAt(new THREE.Vector3(-48.4, 0.5, 113.1));
+        camera.position.copy(window.getPostRaceStageTransform(4.0, 1.0, 6.5).pos);
+        camera.lookAt(window.getPostRaceStageTransform(2.0, 0.6, 3.5).pos);
       } else if (postRaceTimer < 6.0) {
-        if (winnerDriver && winnerDriver.mesh) {
-          setDriverAnimation(winnerDriver.mesh, "CELEBRATE");
-        }
-        cutsceneCrew.forEach(c => {
-          setDriverAnimation(c, "CLAP");
-        });
-        
-        camera.position.set(-45.0, 1.2, 116.8);
-        camera.lookAt(new THREE.Vector3(-43.5, 0.5, 114.5));
+        if (winnerDriver && winnerDriver.mesh) setDriverAnimation(winnerDriver.mesh, "CELEBRATE");
+        cutsceneCrew.forEach(c => setDriverAnimation(c, "CLAP"));
+        camera.position.copy(window.getPostRaceStageTransform(5.0, 1.3, 7.2).pos);
+        camera.lookAt(window.getPostRaceStageTransform(5.5, 0.6, 4.0).pos);
       } else {
         transitionToPostRaceState("PODIUM");
       }
@@ -119,71 +111,43 @@
     
     else if (postRaceState === "PODIUM") {
       const angle = clock.getElapsedTime() * 0.3;
-      camera.position.set(-50.0 + Math.sin(angle) * 4.5, 1.8, 110.0 + Math.cos(angle) * 4.5);
-      camera.lookAt(new THREE.Vector3(-50.0, 1.2, 110.0));
+      const center = window.getPostRaceStageTransform(0.0, 1.2, 0.0).pos;
+      camera.position.set(center.x + Math.sin(angle) * 4.5, center.y + 0.6, center.z + Math.cos(angle) * 4.5);
+      camera.lookAt(center);
       camera.updateProjectionMatrix();
-      
-      cutsceneDrivers.forEach((d) => {
-        if (d.mesh) {
-          if (d.rank === 1) {
-            setDriverAnimation(d.mesh, "CELEBRATE");
-          } else {
-            setDriverAnimation(d.mesh, "CLAP");
-          }
-        }
+      cutsceneDrivers.forEach(d => {
+        if (d.mesh) setDriverAnimation(d.mesh, d.rank === 1 ? "CELEBRATE" : "CLAP");
       });
-      
-      if (postRaceTimer >= 5.0) {
-        transitionToPostRaceState("TROPHY");
-      }
+      if (postRaceTimer >= 5.0) transitionToPostRaceState("TROPHY");
     }
     
     else if (postRaceState === "TROPHY") {
       const winnerDriver = cutsceneDrivers.find(d => d.rank === 1);
-      
       if (postRaceTimer < 3.0) {
         const factor = Math.min(1.0, postRaceTimer / 3.0);
         if (cutscenePresenter) {
-          cutscenePresenter.position.x = THREE.MathUtils.lerp(-44.0, -48.8, factor);
+          cutscenePresenter.position.copy(window.getPostRaceStageTransform(THREE.MathUtils.lerp(6.0, 1.2, factor), 0.1, 0.0).pos);
           setDriverAnimation(cutscenePresenter, "WALK");
         }
-        if (cutsceneTrophy) {
-          cutsceneTrophy.position.x = THREE.MathUtils.lerp(-44.5, -49.3, factor);
-        }
-        
-        camera.position.set(-47.0, 1.4, 113.0);
-        camera.lookAt(new THREE.Vector3(-50.0, 1.2, 110.0));
+        if (cutsceneTrophy) cutsceneTrophy.position.copy(window.getPostRaceStageTransform(THREE.MathUtils.lerp(5.5, 0.7, factor), 0.7, 0.0).pos);
+        camera.position.copy(window.getPostRaceStageTransform(3.0, 1.4, 3.2).pos);
+        camera.lookAt(window.getPostRaceStageTransform(0.0, 1.2, 0.0).pos);
       } else if (postRaceTimer < 5.0) {
         const factor = Math.min(1.0, (postRaceTimer - 3.0) / 2.0);
-        if (cutsceneTrophy) {
-          cutsceneTrophy.position.x = THREE.MathUtils.lerp(-49.3, -50.0, factor);
-          cutsceneTrophy.position.y = THREE.MathUtils.lerp(0.7, 2.0, factor); // Hand to P1 winner height
-        }
+        if (cutsceneTrophy) cutsceneTrophy.position.copy(window.getPostRaceStageTransform(THREE.MathUtils.lerp(0.7, 0.0, factor), THREE.MathUtils.lerp(0.7, 2.0, factor), 0.0).pos);
         if (cutscenePresenter) {
-          cutscenePresenter.position.x = THREE.MathUtils.lerp(-48.8, -44.0, factor);
+          cutscenePresenter.position.copy(window.getPostRaceStageTransform(THREE.MathUtils.lerp(1.2, 6.0, factor), 0.1, 0.0).pos);
           setDriverAnimation(cutscenePresenter, "WALK");
         }
-        
-        camera.position.set(-48.5, 1.2, 112.0);
-        camera.lookAt(new THREE.Vector3(-50.0, 1.3, 110.0));
+        camera.position.copy(window.getPostRaceStageTransform(1.5, 1.2, 2.5).pos);
+        camera.lookAt(window.getPostRaceStageTransform(0.0, 1.3, 0.0).pos);
       } else if (postRaceTimer < 8.0) {
         const factor = Math.min(1.0, (postRaceTimer - 5.0) / 3.0);
-        if (cutsceneTrophy) {
-          // Attached to winner's hands or raised above winner
-          cutsceneTrophy.position.set(-50.0, 2.0 + factor * 0.8, 110.1);
-        }
-        if (winnerDriver && winnerDriver.mesh) {
-          setDriverAnimation(winnerDriver.mesh, "RAISE_TROPHY");
-        }
-        
-        cutsceneDrivers.forEach(d => {
-          if (d.rank > 1 && d.mesh) {
-            setDriverAnimation(d.mesh, "CLAP");
-          }
-        });
-        
-        camera.position.set(-50.0, 1.6, 111.8);
-        camera.lookAt(new THREE.Vector3(-50.0, 2.2, 110.0));
+        if (cutsceneTrophy) cutsceneTrophy.position.copy(window.getPostRaceStageTransform(0.0, 2.0 + factor * 0.8, 0.1).pos);
+        if (winnerDriver && winnerDriver.mesh) setDriverAnimation(winnerDriver.mesh, "RAISE_TROPHY");
+        cutsceneDrivers.forEach(d => { if (d.rank > 1 && d.mesh) setDriverAnimation(d.mesh, "CLAP"); });
+        camera.position.copy(window.getPostRaceStageTransform(0.0, 1.6, 2.4).pos);
+        camera.lookAt(window.getPostRaceStageTransform(0.0, 2.2, 0.0).pos);
       } else {
         transitionToPostRaceState("CHAMPAGNE");
       }
@@ -191,35 +155,21 @@
     }
     
     else if (postRaceState === "CHAMPAGNE") {
+      const p1Pos = window.getPostRaceStageTransform(0.0, 1.4, 0.0).pos;
       cutsceneDrivers.forEach(d => {
         if (d.mesh) {
-          if (d.rank === 1) {
-            setDriverAnimation(d.mesh, "SPRAY_CHAMPAGNE");
-          } else {
-            setDriverAnimation(d.mesh, "HOLD_CHAMPAGNE");
-          }
-          
-          // Spawn particles from right hand bottle nozzle
+          setDriverAnimation(d.mesh, d.rank === 1 ? "SPRAY_CHAMPAGNE" : "HOLD_CHAMPAGNE");
           const nozzlePos = d.mesh.position.clone().add(new THREE.Vector3(d.rank === 1 ? 0.2 : -0.2, 0.9, 0.25));
-          const targetX = d.rank === 1 ? -52.0 + Math.random() * 4.0 : -50.0;
-          const dir = new THREE.Vector3(targetX - d.mesh.position.x, 0.3, 110.0 - d.mesh.position.z).normalize();
-          
-          if (Math.random() < 0.45) {
-            spawnChampagneSpray(nozzlePos, dir, 3);
-          }
+          const dir = p1Pos.clone().sub(d.mesh.position).add(new THREE.Vector3((Math.random() - 0.5) * 2.0, 0.3, 0)).normalize();
+          if (Math.random() < 0.45) spawnChampagneSpray(nozzlePos, dir, 3);
         }
       });
-      
       updateChampagneParticles(delta);
-      
       const angle = clock.getElapsedTime() * 0.65;
-      camera.position.set(-50.0 + Math.sin(angle) * 3.5, 2.0, 110.0 + Math.cos(angle) * 3.5);
-      camera.lookAt(new THREE.Vector3(-50.0, 1.4, 110.0));
+      camera.position.set(p1Pos.x + Math.sin(angle) * 3.5, p1Pos.y + 0.6, p1Pos.z + Math.cos(angle) * 3.5);
+      camera.lookAt(p1Pos);
       camera.updateProjectionMatrix();
-      
-      if (postRaceTimer >= 7.0) {
-        transitionToPostRaceState("FINAL_RESULTS");
-      }
+      if (postRaceTimer >= 7.0) transitionToPostRaceState("FINAL_RESULTS");
     }
 
     // Tick the character animations for all actors

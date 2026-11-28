@@ -773,8 +773,10 @@ function setupNextDelivery() {
       MATCH.bowlingTargetZ = -4.0; // Default to Good Length
       deliveryType = 'Straight';
 
-      const isOverEnded = (MATCH.balls === 0 || MATCH.balls % 6 === 0);
-      if (isOverEnded) {
+      const currentOverIdx = Math.floor((MATCH.balls || 0) / 6);
+      const isOverStart = ((MATCH.balls || 0) % 6 === 0);
+      const needsBowlerSelection = isOverStart && (MATCH._lastBowlerOverPrompted !== currentOverIdx);
+      if (needsBowlerSelection) {
         window.currentBowlingStep = window.BOWLING_STEPS.SELECT_BOWLER;
       } else {
         window.currentBowlingStep = window.BOWLING_STEPS.SELECT_LOCATION;
@@ -797,8 +799,9 @@ function setupNextDelivery() {
           setTimeout(startSelectionTimer, 500);
         } else {
           ui.revealPanel.classList.remove('visible');
-          if (isOverEnded) {
-            console.log('[DEBUG] Over ended or match start. Calling window.showBowlerSelection() from game.js!');
+          if (needsBowlerSelection) {
+            MATCH._lastBowlerOverPrompted = currentOverIdx;
+            console.log('[DEBUG] Over ended or match start. Calling window.showBowlerSelection() for over', currentOverIdx);
             window.showBowlerSelection();
           } else {
             console.log('[DEBUG] Mid-over ball. Directly calling window.startLocationSelection() from game.js!');
@@ -2071,6 +2074,21 @@ if (isPlaying) {
     if (matchMode === MODES.SOLO) {
       if (MATCH.userIsBatting) {
         // AI bowling run-up triggers automatically via setupNextDelivery setTimeout timer
+      } else if (window.currentBowlingStep === window.BOWLING_STEPS.SELECT_BALL_TYPE) {
+        // Left Stick / D-pad / WASD selects delivery on the 4-way wheel (0=Top, 1=Left, 2=Right, 3=Bottom)
+        const jx = (controllerInput && controllerInput.joystickX) ? controllerInput.joystickX : 0;
+        const jy = (controllerInput && controllerInput.joystickY) ? controllerInput.joystickY : 0;
+        let targetSector = -1;
+        if (keys.w || keys.ArrowUp || jy < -0.45) targetSector = 0;
+        else if (keys.a || keys.ArrowLeft || jx < -0.45) targetSector = 1;
+        else if (keys.d || keys.ArrowRight || jx > 0.45) targetSector = 2;
+        else if (keys.s || keys.ArrowDown || jy > 0.45) targetSector = 3;
+
+        if (targetSector !== -1 && targetSector !== window.activeWheelSector) {
+          window.activeWheelSector = targetSector;
+          if (typeof window.updateWheelVisuals === 'function') window.updateWheelVisuals();
+          if (typeof window.vibrateController === 'function') window.vibrateController(18);
+        }
       } else if (window.currentBowlingStep === window.BOWLING_STEPS.SELECT_LOCATION) {
         // User is bowling: steer the aim marker only during aiming step
         const steerDir = -1; // Invert horizontal steering since camera looks in negative Z direction

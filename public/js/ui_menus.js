@@ -343,13 +343,47 @@ window.handleUINavigation = function(action) {
     return;
   }
 
-  // 1. MAIN MENU SCREEN
+  // 1. MAIN MENU SCREEN (2-Zone Navigation: Left Sidebar <-> Detail Panel Sub-Buttons + Top Profile)
   const isMainMenuActive = window.ui && window.ui.mainMenu && !window.ui.mainMenu.classList.contains('hidden');
   if (isMainMenuActive) {
     const items = Array.from(document.querySelectorAll('.fc-menu-item'));
     let activeIndex = items.findIndex(item => item.classList.contains('active'));
     if (activeIndex === -1) activeIndex = 0;
 
+    const getVisibleSubButtons = () => {
+      const btns = Array.from(document.querySelectorAll('.detail-content:not(.hidden) .fc-action-btn'));
+      const profBtn = document.getElementById('menu-profile-btn');
+      if (profBtn && profBtn.offsetParent !== null) btns.push(profBtn);
+      return btns.filter(b => b && b.offsetParent !== null);
+    };
+
+    const subBtns = getVisibleSubButtons();
+    let subIdx = subBtns.findIndex(b => b.classList.contains('nav-highlight'));
+
+    if (subIdx !== -1) {
+      // Currently focused on right detail panel sub-buttons or profile
+      if (action === 'UP') {
+        subBtns[subIdx].classList.remove('nav-highlight');
+        subIdx = (subIdx - 1 + subBtns.length) % subBtns.length;
+        subBtns[subIdx].classList.add('nav-highlight');
+        if (window.CricketAudio && window.CricketAudio.playHit) window.CricketAudio.playHit(0.25);
+      } else if (action === 'DOWN') {
+        subBtns[subIdx].classList.remove('nav-highlight');
+        subIdx = (subIdx + 1) % subBtns.length;
+        subBtns[subIdx].classList.add('nav-highlight');
+        if (window.CricketAudio && window.CricketAudio.playHit) window.CricketAudio.playHit(0.25);
+      } else if (action === 'LEFT' || action === 'BACK') {
+        subBtns.forEach(b => b.classList.remove('nav-highlight'));
+        if (window.CricketAudio && window.CricketAudio.playHit) window.CricketAudio.playHit(0.2);
+      } else if (action === 'SELECT') {
+        const targetBtn = subBtns[subIdx];
+        subBtns.forEach(b => b.classList.remove('nav-highlight'));
+        if (targetBtn) targetBtn.click();
+      }
+      return;
+    }
+
+    // Currently focused on Left Sidebar
     if (action === 'UP') {
       activeIndex = (activeIndex - 1 + items.length) % items.length;
       items[activeIndex].dispatchEvent(new MouseEvent('mouseenter'));
@@ -358,22 +392,23 @@ window.handleUINavigation = function(action) {
       activeIndex = (activeIndex + 1) % items.length;
       items[activeIndex].dispatchEvent(new MouseEvent('mouseenter'));
       if (window.CricketAudio && window.CricketAudio.playHit) window.CricketAudio.playHit(0.25);
+    } else if (action === 'RIGHT') {
+      const nextSubBtns = getVisibleSubButtons();
+      if (nextSubBtns.length > 0) {
+        nextSubBtns[0].classList.add('nav-highlight');
+        if (window.CricketAudio && window.CricketAudio.playHit) window.CricketAudio.playHit(0.25);
+      }
     } else if (action === 'SELECT') {
       const activeItem = items[activeIndex];
       if (activeItem) {
         const target = activeItem.getAttribute('data-target');
-        if (target === 'solo') {
-          const btn = document.getElementById('menu-btn-solo');
-          if (btn) btn.click();
-        } else if (target === 'pvp') {
-          const btn = document.getElementById('menu-btn-pvp');
-          if (btn) btn.click();
-        } else if (target === 'controls') {
-          const btn = document.getElementById('menu-btn-help');
-          if (btn) btn.click();
-        } else if (target === 'settings') {
-          const btn = document.getElementById('menu-btn-settings');
-          if (btn) btn.click();
+        const panelBtns = Array.from(document.querySelectorAll('.detail-content:not(.hidden) .fc-action-btn')).filter(b => b.offsetParent !== null);
+        if (panelBtns.length > 1) {
+          // Focus first option (e.g., Challenge Friend vs Quick Matchmaking) instead of skipping it
+          panelBtns[0].classList.add('nav-highlight');
+          if (window.CricketAudio && window.CricketAudio.playHit) window.CricketAudio.playHit(0.25);
+        } else if (panelBtns.length === 1) {
+          panelBtns[0].click();
         } else if (target === 'quit') {
           activeItem.click();
         }

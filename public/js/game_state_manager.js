@@ -64,6 +64,10 @@ function setGameState(newState) {
       if (window.CricketAudio && window.CricketAudio.playHit) {
         window.CricketAudio.playHit(window.controllerInput.btnR2 || window.keys.ctrl ? 1.25 : 0.85);
       }
+      if (typeof window.vibrateController === 'function') {
+        const isPowerHit = (window.controllerInput && (window.controllerInput.btnR2 || window.controllerInput.btnTriangle || window.controllerInput.btnSquare)) || (window.keys && window.keys.ctrl);
+        window.vibrateController(isPowerHit ? [70, 25, 55] : [38]);
+      }
       if (window.socket && window.matchMode === window.MODES.PVP) {
         window.socket.emit('layout-change', { layout: 'batting' });
       }
@@ -94,6 +98,9 @@ function setGameState(newState) {
           'out',
           () => {
             if (typeof window.triggerWicketsClatter === 'function') window.triggerWicketsClatter();
+            if (typeof window.vibrateController === 'function') {
+              window.vibrateController([180, 45, 220, 45, 260]);
+            }
             if (window.CricketAudio) {
               if (window.CricketAudio.playBowled) window.CricketAudio.playBowled();
               if (window.CricketAudio.playGasp) window.CricketAudio.playGasp();

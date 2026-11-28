@@ -160,15 +160,20 @@
     if (isTcam) {
       camera.position.copy(targetCamPos); // Rock-steady, attached to chassis
     } else {
-      camera.position.lerp(targetCamPos, 0.14);
+      const camFollowAlpha = 1.0 - Math.exp(-10.0 * (window._lastFrameDelta || 0.016));
+      camera.position.lerp(targetCamPos, camFollowAlpha);
     }
  
-    // Dynamic FOV scaling based on speed & base FOV setting
+    // Smooth dynamic FOV scaling based on speed & base FOV setting
     const maxUpgradeSpeed = 40 + upgrades.speed * 4;
     const speedRatio = Math.min(1.0, Math.abs(playerKart.speed) / maxUpgradeSpeed);
     const baseF = window.baseFOV !== undefined ? window.baseFOV : 65;
-    camera.fov = THREE.MathUtils.lerp(baseF, baseF + 13, speedRatio);
-    camera.updateProjectionMatrix();
+    const targetFov = baseF + 13 * speedRatio;
+    const nextFov = THREE.MathUtils.lerp(camera.fov, targetFov, 1.0 - Math.exp(-8.0 * (window._lastFrameDelta || 0.016)));
+    if (Math.abs(camera.fov - nextFov) > 0.02) {
+      camera.fov = nextFov;
+      camera.updateProjectionMatrix();
+    }
  
     // Camera shake toggle at high speeds
     if (window.cameraShakeSetting !== false && Math.abs(playerKart.speed) > 28.0) {

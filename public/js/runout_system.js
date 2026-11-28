@@ -373,7 +373,8 @@
         // Check running batsman position at the EXACT impact moment
         evaluateRunoutDecision();
         
-        const shouldStrikeStumps = window.runoutIsDirectHit || (!runoutIsSafe && window.runningState !== 'idle') || (window.runningState !== 'idle' && runoutDistToCrease <= 0.85);
+        const isActivelyRunning = (window.runningState !== 'idle');
+        const shouldStrikeStumps = window.runoutIsDirectHit || (!runoutIsSafe && isActivelyRunning);
 
         if (shouldStrikeStumps) {
           // dislodge bails physically
@@ -391,17 +392,19 @@
             });
           }
           
-          // Play wicket hit sound
+          // Play wicket hit sound & haptic
           if (window.CricketAudio && window.CricketAudio.playBowled) {
             window.CricketAudio.playBowled();
           }
+          if (typeof window.vibrateController === 'function') {
+            window.vibrateController([120, 35, 140]);
+          }
         }
         
-        // Determine referral vs direct outcome
-        // Close decision threshold: batsman within 0.85 meters of safety
-        const isCloseCall = (runoutDistToCrease <= 0.85);
+        // Only trigger 3rd Umpire referral if actively running and genuinely close (within 0.65m of crease line)
+        const isCloseCall = isActivelyRunning && (runoutDistToCrease <= 0.65);
         
-        if (isCloseCall && window.runningState !== 'idle') {
+        if (isCloseCall) {
           // Trigger 3rd Umpire Referral!
           window.runoutState = 'referral';
           referralStartTime = Date.now();
@@ -526,6 +529,14 @@
 
   function evaluateRunoutDecision() {
     const MATCH = window.MATCH;
+
+    // If the batsman is not running (idle / already safely grounded in crease), they CANNOT be run out!
+    if (window.runningState === 'idle') {
+      runoutIsSafe = true;
+      runoutDistToCrease = 999;
+      return;
+    }
+
     const strikerZ = window.batsmanMesh.position.z;
     const nonStrikerZ = window.nonStrikerMesh.position.z;
     
@@ -537,31 +548,27 @@
       // Striker end stumps Z = 1.2, crease Z = 0.0
       creaseZ = 0.0;
       if (cachedIsCancelled) {
-        // cancelled: striker is returning to 0.0
         targetBatsmanZ = strikerZ;
         runoutDismissedIndex = MATCH.strikerIndex;
       } else {
-        // called: non-striker is running to 0.0
         targetBatsmanZ = nonStrikerZ;
         runoutDismissedIndex = 1 - MATCH.strikerIndex;
       }
-      // Striker end safety: Z >= 0.0 (or Z >= -0.15 for bat reach)
-      runoutIsSafe = (targetBatsmanZ >= -0.15);
+      // Striker end safety: Z >= -0.25 (inside crease with bat grounded)
+      runoutIsSafe = (targetBatsmanZ >= -0.25);
       runoutDistToCrease = Math.abs(targetBatsmanZ - creaseZ);
     } else {
       // Bowler end stumps Z = -22.4, crease Z = -21.2
       creaseZ = -21.2;
       if (cachedIsCancelled) {
-        // cancelled: non-striker is returning to -22.4
         targetBatsmanZ = nonStrikerZ;
         runoutDismissedIndex = 1 - MATCH.strikerIndex;
       } else {
-        // called: striker is running to -22.4
         targetBatsmanZ = strikerZ;
         runoutDismissedIndex = MATCH.strikerIndex;
       }
-      // Bowler end safety: Z <= -21.0
-      runoutIsSafe = (targetBatsmanZ <= -21.05);
+      // Bowler end safety: Z <= -20.95 (inside crease with bat grounded)
+      runoutIsSafe = (targetBatsmanZ <= -20.95);
       runoutDistToCrease = Math.abs(targetBatsmanZ - creaseZ);
     }
   }
