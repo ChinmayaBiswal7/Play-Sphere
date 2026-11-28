@@ -11908,38 +11908,37 @@ class AIDriverBrain {
     optimalLine = THREE.MathUtils.clamp(optimalLine, -5.0, 5.0);
     targetOffset = optimalLine + this.lineBias;
 
-    // 2. Cornering Deceleration vs Straightaway Top Speed (Calibrated to Track Curvature)
+    // 2. Cornering Deceleration vs Straightaway Top Speed (High-Downforce F1 Aero)
     const absCurvature = Math.abs(upcomingCurvature);
-    if (absCurvature > 0.012) {
-      // Calibrated to getUpcomingTrackCurvature (0.015 = gentle bend, 0.05 = medium, 0.14+ = hairpin)
-      const minCornerSpeed = (absCurvature > 0.14) ? 18.0 : (absCurvature > 0.06 ? 32.0 : 48.0);
-      const cornerLimit = Math.max(minCornerSpeed, targetSpeed - (absCurvature - 0.012) * 320.0);
-      targetSpeed = Math.min(targetSpeed, cornerLimit * (0.97 + this.personality.cons * 0.05));
+    if (absCurvature > 0.025) {
+      const minCornerSpeed = (absCurvature > 0.18) ? 30.0 : (absCurvature > 0.09 ? 46.0 : 62.0);
+      const cornerLimit = Math.max(minCornerSpeed, targetSpeed - (absCurvature - 0.025) * 190.0);
+      targetSpeed = Math.min(targetSpeed, cornerLimit * (0.98 + this.personality.cons * 0.04));
     }
 
-    // 3. Straightaway DRS Boost (realistic +5.5 DRS, +1.5 tow/slipstream)
+    // 3. Straightaway DRS Boost (realistic +6.0 DRS, +2.0 tow/slipstream)
     const canDRS = isStraightZone && (radar.closestAhead && radar.gapAhead < 35.0);
     if (isStraightZone && !launchDiscipline) {
       if (canDRS) {
-        targetSpeed += 5.5;
+        targetSpeed += 6.0;
       } else {
-        targetSpeed += 1.5;
+        targetSpeed += 2.0;
       }
     }
 
     // 4. FIA Driving Standards: Proactive Braking, Safe Following & Clean Overtaking
-    const safeFollowGap = Math.max(8.5, racer.speed * 0.34);
+    const safeFollowGap = Math.max(6.5, racer.speed * 0.20);
     if (radar.closestAhead) {
       const leader = radar.closestAhead;
       const gap = radar.gapAhead;
       const closingSpeed = racer.speed - leader.speed;
       const latDiff = Math.abs(racer.sideOffset - leader.sideOffset);
 
-      // Law 1A: Emergency Rear-End Prevention (< 8.5m & Same Corridor)
-      if (gap < 8.5 && latDiff < 2.4 && closingSpeed > -0.5) {
+      // Law 1A: Emergency Rear-End Prevention (only when genuinely closing fast at very short range)
+      if (gap < 4.5 && latDiff < 2.0 && closingSpeed > 4.0) {
         isEmergency = true;
-        targetSpeed = Math.min(targetSpeed, Math.max(5.0, leader.speed * 0.68));
-        if (!launchDiscipline && absCurvature < 0.06) {
+        targetSpeed = Math.min(targetSpeed, Math.max(10.0, leader.speed * 0.82));
+        if (!launchDiscipline && absCurvature < 0.08) {
           if (!radar.alongsideLeft && leader.sideOffset - 3.2 >= -6.8) {
             targetOffset = leader.sideOffset - 3.2;
           } else if (!radar.alongsideRight && leader.sideOffset + 3.2 <= 6.8) {
@@ -11947,13 +11946,12 @@ class AIDriverBrain {
           }
         }
       }
-      // Law 1B: Proactive Speed-Scaled Following & Speed Matching
-      else if (gap < safeFollowGap && latDiff < 2.5) {
-        const targetGap = Math.max(this.followDistance, 7.5);
-        if (gap < targetGap) {
-          targetSpeed = Math.min(targetSpeed, Math.max(8.0, leader.speed * 0.85));
-        } else if (closingSpeed > 0.5) {
-          targetSpeed = Math.min(targetSpeed, leader.speed * 0.96);
+      // Law 1B: Smooth Speed Matching (no accordion traffic jam)
+      else if (gap < safeFollowGap && latDiff < 2.2) {
+        if (gap < 6.0 && closingSpeed > 1.0) {
+          targetSpeed = Math.min(targetSpeed, Math.max(12.0, leader.speed * 0.93));
+        } else if (closingSpeed > 1.5) {
+          targetSpeed = Math.min(targetSpeed, leader.speed * 0.99);
         }
       }
 
@@ -12708,8 +12706,8 @@ window.AIBrainManager = {
 
     }
 
-    // Realistic modern F1 AI speeds matched to player pace (max ~90 units = 360 km/h)
-    const baseSpeed = [68.0, 76.0, 82.0, 87.0][activeDifficulty] || 76.0;
+    // Realistic modern F1 AI speeds matched to player pace (player gear 8 max = 90.0)
+    const baseSpeed = [78.0, 86.0, 91.0, 96.0][activeDifficulty] || 86.0;
 
     // Per-racer pace calculation using driver + car performance profiles
     function calculateAIPace(racer, base) {

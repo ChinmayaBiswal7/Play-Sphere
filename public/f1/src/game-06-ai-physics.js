@@ -411,8 +411,8 @@
 
     }
 
-    // Realistic modern F1 AI speeds matched to player pace (max ~90 units = 360 km/h)
-    const baseSpeed = [68.0, 76.0, 82.0, 87.0][activeDifficulty] || 76.0;
+    // Realistic modern F1 AI speeds matched to player pace (player gear 8 max = 90.0)
+    const baseSpeed = [78.0, 86.0, 91.0, 96.0][activeDifficulty] || 86.0;
 
     // Per-racer pace calculation using driver + car performance profiles
     function calculateAIPace(racer, base) {
