@@ -411,9 +411,8 @@
 
     }
 
-    // Boosted AI top speeds to match player top speed potential (player base = 88-96 m/s)
-    // Competitive realistic modern F1 AI speeds: Easy: ~330 km/h, Normal: ~355 km/h, Hard: ~372 km/h, Expert: ~390 km/h
-    const baseSpeed = [94.0, 101.0, 107.0, 114.0][activeDifficulty] || 101.0;
+    // Realistic modern F1 AI speeds matched to player pace (max ~90 units = 360 km/h)
+    const baseSpeed = [68.0, 76.0, 82.0, 87.0][activeDifficulty] || 76.0;
 
     // Per-racer pace calculation using driver + car performance profiles
     function calculateAIPace(racer, base) {
@@ -941,8 +940,8 @@
           racer.ersPower = brainDecision.ersPower;
         }
 
-        if (isAIStraightZone && !safetyCarActive && !redFlagActive && racer.qualifyingState !== "GARAGE") {
-          target += 9.0; // Straightaway DRS boost
+        if (isAIStraightZone && !brainDecision && !safetyCarActive && !redFlagActive && racer.qualifyingState !== "GARAGE") {
+          target += 4.0; // Fallback straightaway DRS boost when no brainDecision
           if (racer.mesh && racer.mesh.drsFlap) {
             racer.mesh.drsFlap.rotation.x = THREE.MathUtils.lerp(racer.mesh.drsFlap.rotation.x, -0.45, delta * 8.0);
           }
@@ -1470,7 +1469,7 @@
 
             // ── ADVANCED RACING LINE, DEFENDING, OVERTAKING & PREDICITIVE COLLISION AVOIDANCE ──
       // Clamp target speed using existing limits
-      const maxLimit = racer.boostTime > 0.0 ? baseSpeed * 1.35 : baseSpeed * 1.15;
+      const maxLimit = racer.boostTime > 0.0 ? baseSpeed * 1.12 : baseSpeed * 1.06;
       target = Math.min(target, maxLimit);
 
       // B7: Declare defensive offsets and states locally
@@ -1675,10 +1674,10 @@
 
       if (!racer.pitExitMergeHold) {
         if (brainDecision) {
-          racer.targetSideOffset = THREE.MathUtils.clamp(brainDecision.targetOffset, -7.4, 7.4);
+          racer.targetSideOffset = THREE.MathUtils.clamp(brainDecision.targetOffset + avoidanceOffset * 0.5, -7.2, 7.2);
         } else {
           let finalTargetOffset = normalTargetOffset + overtakeOffset + defenceOffset + avoidanceOffset;
-          racer.targetSideOffset = THREE.MathUtils.clamp(finalTargetOffset, -7.4, 7.4);
+          racer.targetSideOffset = THREE.MathUtils.clamp(finalTargetOffset, -7.2, 7.2);
         }
       }
 

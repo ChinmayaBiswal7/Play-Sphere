@@ -165,13 +165,13 @@
 
           // 3. F1 Component Damage Accumulation with debounce cooldown & reasonable damage scaling
           const nowMs = performance.now();
-          const cooldownI = (nowMs - (racerI.lastCollisionDamageTime || 0)) > 500;
-          const cooldownJ = (nowMs - (racerJ.lastCollisionDamageTime || 0)) > 500;
+          const cooldownI = (nowMs - (racerI.lastCollisionDamageTime || 0)) > 1200;
+          const cooldownJ = (nowMs - (racerJ.lastCollisionDamageTime || 0)) > 1200;
           const isLaunchGrace = (window.raceLaunchGraceTimer > 0) || isStartingSequence;
 
           if (!isLaunchGrace && (cooldownI || cooldownJ)) {
-            // Authentic F1 contact damage: light rub = 1.5-3%, solid bang = 4-8%, heavy crash = 10-18%
-            const addedDamage = Math.min(18.0, Math.max(1.5, impact * 0.35));
+            // Authentic F1 contact damage: light rub = 1-2%, solid bang = 3-6%, heavy crash = 8-10%
+            const addedDamage = Math.min(10.0, Math.max(1.0, impact * 0.22));
             if (cooldownI) {
               racerI.damage = Math.min(100.0, (racerI.damage || 0.0) + addedDamage);
               racerI.lastCollisionDamageTime = nowMs;

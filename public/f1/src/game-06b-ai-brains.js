@@ -227,84 +227,80 @@ class AIDriverBrain {
 
   // ── Core Update: Computes Target Speed, Offset, and ECU Inputs ──
   think(racer, racers, baseSpeed, upcomingCurvature, isStraightZone, delta, clockTime) {
-    const radar = this.scanTraffic(racer, racers, null);
-    let targetSpeed = baseSpeed * (0.94 + this.personality.speed * 0.12);
+    const curveRef = (typeof trackCurve !== 'undefined' && trackCurve) ? trackCurve : null;
+    const radar = this.scanTraffic(racer, racers, curveRef);
+    const tLen = curveRef ? curveRef.getLength() : 5280.0;
+    let targetSpeed = baseSpeed * (0.94 + this.personality.speed * 0.08);
     let targetOffset = 0.0;
     let isEmergency = false;
+    const launchDiscipline = (typeof window !== 'undefined' && window.raceLaunchGraceTimer > 1.5);
 
     // 1. Unique Racing Line Calculation with Driver Bias
     let optimalLine = -upcomingCurvature * 135.0 * this.apexAggression;
-    optimalLine = THREE.MathUtils.clamp(optimalLine, -5.2, 5.2);
+    optimalLine = THREE.MathUtils.clamp(optimalLine, -5.0, 5.0);
     targetOffset = optimalLine + this.lineBias;
 
-    // 2. Cornering Deceleration vs Straightaway Top Speed (F1 High-Downforce Aero Model)
+    // 2. Cornering Deceleration vs Straightaway Top Speed (Calibrated to Track Curvature)
     const absCurvature = Math.abs(upcomingCurvature);
-    if (absCurvature > 0.035) {
-      // Modern high-downforce F1 cornering limits:
-      // Gentle sweepers (c ~ 0.06): ~310 km/h (86 m/s)
-      // Medium bends (c ~ 0.15): ~260 km/h (72 m/s)
-      // Chicanes (c ~ 0.30): ~130 km/h (36 m/s)
-      // Tight technical hairpins (Fairmont/Rascasse c > 0.35): ~50-65 km/h (14-18 m/s)
-      const minCornerSpeed = (absCurvature > 0.35) ? 14.5 : 34.0;
-      const cornerLimit = Math.max(minCornerSpeed, targetSpeed - (absCurvature - 0.035) * 145.0);
-      targetSpeed = Math.min(targetSpeed, cornerLimit * (0.97 + this.personality.cons * 0.06));
+    if (absCurvature > 0.012) {
+      // Calibrated to getUpcomingTrackCurvature (0.015 = gentle bend, 0.05 = medium, 0.14+ = hairpin)
+      const minCornerSpeed = (absCurvature > 0.14) ? 18.0 : (absCurvature > 0.06 ? 32.0 : 48.0);
+      const cornerLimit = Math.max(minCornerSpeed, targetSpeed - (absCurvature - 0.012) * 320.0);
+      targetSpeed = Math.min(targetSpeed, cornerLimit * (0.97 + this.personality.cons * 0.05));
     }
 
-    // 3. Straightaway DRS Boost
+    // 3. Straightaway DRS Boost (realistic +5.5 DRS, +1.5 tow/slipstream)
     const canDRS = isStraightZone && (radar.closestAhead && radar.gapAhead < 35.0);
-    if (isStraightZone) {
+    if (isStraightZone && !launchDiscipline) {
       if (canDRS) {
-        targetSpeed += 8.5; // DRS straightaway top-end advantage
+        targetSpeed += 5.5;
       } else {
-        targetSpeed += 4.5;
+        targetSpeed += 1.5;
       }
     }
 
-    // 4. Proactive Collision Avoidance & Safe Following Regulation
+    // 4. FIA Driving Standards: Proactive Braking, Safe Following & Clean Overtaking
+    const safeFollowGap = Math.max(8.5, racer.speed * 0.34);
     if (radar.closestAhead) {
       const leader = radar.closestAhead;
       const gap = radar.gapAhead;
       const closingSpeed = racer.speed - leader.speed;
       const latDiff = Math.abs(racer.sideOffset - leader.sideOffset);
 
-      // A. Emergency Rear-End Prevention Zone (< 5.5m & Same Corridor)
-      if (gap < 5.5 && latDiff < 2.0 && closingSpeed > -1.0) {
+      // Law 1A: Emergency Rear-End Prevention (< 8.5m & Same Corridor)
+      if (gap < 8.5 && latDiff < 2.4 && closingSpeed > -0.5) {
         isEmergency = true;
-        targetSpeed = Math.min(targetSpeed, leader.speed * 0.85);
-        // Evade sideways to clear space
-        if (!radar.alongsideLeft && racer.sideOffset > -6.5) {
-          targetOffset = leader.sideOffset - 3.2;
-        } else if (!radar.alongsideRight && racer.sideOffset < 6.5) {
-          targetOffset = leader.sideOffset + 3.2;
-        }
-      }
-      // B. Following & Speed Matching Zone (5.5m - 14.0m)
-      else if (gap < 14.0 && latDiff < 2.2) {
-        if (closingSpeed > 0.5) {
-          // Smoothly match leader speed to maintain healthy racing gap
-          const targetGap = this.followDistance;
-          if (gap < targetGap) {
-            targetSpeed = Math.min(targetSpeed, leader.speed * 0.96);
-          } else {
-            targetSpeed = Math.min(targetSpeed, leader.speed * 1.01);
+        targetSpeed = Math.min(targetSpeed, Math.max(5.0, leader.speed * 0.68));
+        if (!launchDiscipline && absCurvature < 0.06) {
+          if (!radar.alongsideLeft && leader.sideOffset - 3.2 >= -6.8) {
+            targetOffset = leader.sideOffset - 3.2;
+          } else if (!radar.alongsideRight && leader.sideOffset + 3.2 <= 6.8) {
+            targetOffset = leader.sideOffset + 3.2;
           }
         }
       }
+      // Law 1B: Proactive Speed-Scaled Following & Speed Matching
+      else if (gap < safeFollowGap && latDiff < 2.5) {
+        const targetGap = Math.max(this.followDistance, 7.5);
+        if (gap < targetGap) {
+          targetSpeed = Math.min(targetSpeed, Math.max(8.0, leader.speed * 0.85));
+        } else if (closingSpeed > 0.5) {
+          targetSpeed = Math.min(targetSpeed, leader.speed * 0.96);
+        }
+      }
 
-      // C. Tactical Overtaking (Attack when within 32m on straights or corner exits)
-      const attackRange = 32.0 * (0.8 + this.personality.aggr * 0.4);
-      if (gap < attackRange && !isEmergency && Math.abs(closingSpeed) >= -2.0) {
+      // Law 2: Clean Tactical Overtaking (Only when clear on a side & not in launch formation)
+      const attackRange = 30.0 * (0.85 + this.personality.aggr * 0.3);
+      if (!launchDiscipline && gap < attackRange && !isEmergency && absCurvature < 0.08 && closingSpeed >= -1.5) {
         if (this.overtakeTimer <= 0.0) {
-          // Check left & right corridors
           const leftTarget = leader.sideOffset - 3.2;
           const rightTarget = leader.sideOffset + 3.2;
-          const leftClear = !radar.alongsideLeft && leftTarget >= -7.2;
-          const rightClear = !radar.alongsideRight && rightTarget <= 7.2;
+          const leftClear = !radar.alongsideLeft && leftTarget >= -6.8;
+          const rightClear = !radar.alongsideRight && rightTarget <= 6.8;
 
           let chosenSide = 0;
           if (leftClear && rightClear) {
-            // Pick inside of upcoming corner, or side with more track width
-            if (absCurvature > 0.002) {
+            if (absCurvature > 0.005) {
               chosenSide = (upcomingCurvature > 0) ? -1 : 1;
             } else {
               chosenSide = (leader.sideOffset >= 0) ? -1 : 1;
@@ -318,8 +314,8 @@ class AIDriverBrain {
           if (chosenSide !== 0) {
             this.overtakeState = "PULL_OUT";
             this.overtakeSide = chosenSide;
-            this.overtakeTimer = 1.6 + this.personality.aggr * 1.0;
-            this.ecu.ersMode = "OVERTAKE"; // Deploy full ERS boost!
+            this.overtakeTimer = 1.6 + this.personality.aggr * 0.8;
+            this.ecu.ersMode = "OVERTAKE";
           }
         } else {
           this.overtakeTimer -= delta;
@@ -330,31 +326,30 @@ class AIDriverBrain {
         }
 
         if (this.overtakeState === "PULL_OUT") {
-          targetOffset = leader.sideOffset + this.overtakeSide * 3.4;
-          targetSpeed += 3.5; // Attacking acceleration push
+          const desiredPassOffset = leader.sideOffset + this.overtakeSide * 3.2;
+          if ((this.overtakeSide < 0 && !radar.alongsideLeft) || (this.overtakeSide > 0 && !radar.alongsideRight)) {
+            targetOffset = desiredPassOffset;
+            targetSpeed += 2.5;
+          } else {
+            // Boxed in: abort weave and match speed safely
+            this.overtakeState = "NONE";
+            this.overtakeTimer = 0.0;
+            targetSpeed = Math.min(targetSpeed, leader.speed * 0.96);
+          }
         }
       }
     }
 
-    // 5. Authentic FIA Article 33.4 Defensive Racecraft
-    if (radar.closestBehind && radar.gapBehind < 26.0 && this.overtakeState === "NONE") {
+    // 5. Law 3: FIA Article 33.4 Defensive Racecraft (1 move on straights, never chop alongside cars)
+    if (!launchDiscipline && absCurvature < 0.04 && !radar.alongsideLeft && !radar.alongsideRight &&
+        radar.closestBehind && radar.gapBehind > 6.5 && radar.gapBehind < 24.0 && this.overtakeState === "NONE") {
       const pursuer = radar.closestBehind;
       if (this.defendTimer <= 0.0) {
-        // FIA: Exactly 1 decisive move to cover the line
-        if (absCurvature > 0.003) {
-          // Defend inside apex of upcoming turn
-          this.defendSide = (upcomingCurvature > 0) ? -1 : 1;
-          this.defendTimer = 1.4;
-          this.defendState = "COVER_INSIDE";
-        } else {
-          // Straight: cover the attacker's lane to break slipstream tow
-          const sideDiff = pursuer.sideOffset - racer.sideOffset;
-          this.defendSide = (sideDiff >= 0) ? 1 : -1;
-          this.defendTimer = 1.1 + this.personality.def * 0.6;
-          this.defendState = "BREAK_TOW";
-        }
+        const sideDiff = pursuer.sideOffset - racer.sideOffset;
+        this.defendSide = (sideDiff >= 0) ? 1 : -1;
+        this.defendTimer = 1.0 + this.personality.def * 0.5;
+        this.defendState = "BREAK_TOW";
 
-        // Deploy ERS to defend track position
         if (radar.gapBehind < 18.0) {
           this.ecu.ersMode = "DEFEND";
         }
@@ -367,32 +362,52 @@ class AIDriverBrain {
       }
 
       if (this.defendState !== "NONE") {
-        targetOffset += this.defendSide * (2.8 * this.personality.def);
+        targetOffset += this.defendSide * (2.2 * this.personality.def);
       }
     }
 
-    // 6. 2-Wide Racing Room Rule: Always leave 1 car width (> 2.4m) for cars alongside
-    if (radar.alongsideLeft && targetOffset < -3.8) {
-      targetOffset = -3.8; // Don't squeeze cars on left off track
-    }
-    if (radar.alongsideRight && targetOffset > 3.8) {
-      targetOffset = 3.8; // Don't squeeze cars on right off track
+    // 6. Law 4: Strict 2-Wide Racing Room & Lateral Separation (>= 2.8m from any car within +-12m)
+    for (let i = 0; i < racers.length; i++) {
+      const other = racers[i];
+      if (other === racer || other.finished || other.retired || other.inPitLane || other.qualifyingState === "GARAGE") continue;
+      let dOff = other.currentOffset - racer.currentOffset;
+      if (dOff > 0.5) dOff -= 1.0;
+      if (dOff < -0.5) dOff += 1.0;
+      const distMeters = dOff * tLen;
+      if (Math.abs(distMeters) < 12.0) {
+        const latDiff = targetOffset - other.sideOffset;
+        if (Math.abs(latDiff) < 2.8) {
+          const pushDir = (racer.sideOffset >= other.sideOffset) ? 1 : -1;
+          targetOffset = other.sideOffset + pushDir * 2.9;
+        }
+      }
     }
 
-    // 7. Human-like Driver Mistakes (Occasional lockup / wide line under pressure)
-    if (this.mistakeTimer <= 0.0) {
-      if (radar.closestBehind && radar.gapBehind < 12.0 && Math.random() < (this.personality.mistake * delta * 0.15)) {
-        this.mistakeOffset = (Math.random() < 0.5 ? -1 : 1) * (1.2 + Math.random() * 1.5);
-        this.mistakeTimer = 1.5;
+    // Law 5: No Moving Under Braking (lock lateral line under braking or tight corners)
+    if (this.ecu.brake > 0.18 || isEmergency || absCurvature > 0.05) {
+      targetOffset = THREE.MathUtils.lerp(racer.sideOffset, targetOffset, 0.25);
+    }
+
+    // Keep within track boundaries while preserving 2-wide margin
+    if (radar.alongsideLeft && targetOffset < -3.8) targetOffset = -3.8;
+    if (radar.alongsideRight && targetOffset > 3.8) targetOffset = 3.8;
+
+    // 7. Human-like Driver Mistakes (Occasional subtle wide line under pressure, never causing collisions)
+    if (!launchDiscipline && !isEmergency && !radar.alongsideLeft && !radar.alongsideRight) {
+      if (this.mistakeTimer <= 0.0) {
+        if (radar.closestBehind && radar.gapBehind < 12.0 && Math.random() < (this.personality.mistake * delta * 0.10)) {
+          this.mistakeOffset = (Math.random() < 0.5 ? -1 : 1) * (0.8 + Math.random() * 0.8);
+          this.mistakeTimer = 1.2;
+        }
+      } else {
+        this.mistakeTimer -= delta;
+        targetOffset += this.mistakeOffset;
+        if (this.mistakeTimer <= 0.0) this.mistakeOffset = 0.0;
       }
-    } else {
-      this.mistakeTimer -= delta;
-      targetOffset += this.mistakeOffset;
-      if (this.mistakeTimer <= 0.0) this.mistakeOffset = 0.0;
     }
 
     // Clamp side offset to drivable track boundary
-    targetOffset = THREE.MathUtils.clamp(targetOffset, -7.2, 7.2);
+    targetOffset = THREE.MathUtils.clamp(targetOffset, -7.0, 7.0);
 
     // Update ECU
     this.ecu.update(racer.speed, targetSpeed, delta, canDRS, isEmergency);
