@@ -303,18 +303,18 @@
     driverGroup.animationState = "IDLE";
     driverGroup.animationTime = 0.0;
 
-    // Cache joint references using traverse for high performance
+    // Cache joint references safely (elbowPivot / kneePivot are children[0] of upper limb)
     driverGroup.joints = {
       torso: torso,
       headGroup: headGroup,
       leftShoulder: leftArm,
-      leftElbow: leftArm.children[0].children[1],
+      leftElbow: leftArm.getObjectByName("LeftElbow") || (leftArm.children[0] && leftArm.children[0].children[0]),
       rightShoulder: rightArm,
-      rightElbow: rightArm.children[0].children[1],
+      rightElbow: rightArm.getObjectByName("RightElbow") || (rightArm.children[0] && rightArm.children[0].children[0]),
       leftHip: leftLeg,
-      leftKnee: leftLeg.children[0].children[1],
+      leftKnee: leftLeg.getObjectByName("LeftKnee") || (leftLeg.children[0] && leftLeg.children[0].children[0]),
       rightHip: rightLeg,
-      rightKnee: rightLeg.children[0].children[1]
+      rightKnee: rightLeg.getObjectByName("RightKnee") || (rightLeg.children[0] && rightLeg.children[0].children[0])
     };
 
     return driverGroup;
@@ -341,6 +341,7 @@
     driver.animationTime += dt;
     const t = driver.animationTime;
     const j = driver.joints;
+    if (!j.leftHip || !j.rightHip || !j.leftShoulder || !j.rightShoulder || !j.torso) return;
 
     switch (driver.animationState) {
       case "WALK":

@@ -394,6 +394,15 @@
       return;
     }
 
+    if (playerKart.isPitInAutopilot) {
+      updatePitInAutopilot(delta);
+      return;
+    }
+    if (playerKart.isPitOutAutopilot) {
+      updatePitOutAutopilot(delta);
+      return;
+    }
+
     if (playerKart.retired || !playerKart.controlsEnabled) {
       playerKart.speed = 0.0;
       currentGear = 0;
