@@ -519,12 +519,8 @@
     hud = document.createElement('div');
     hud.id = 'f1-prerace-briefing-hud';
     hud.style.cssText = [
-      'position:fixed', 'bottom:26px', 'left:50%', 'transform:translateX(-50%)',
-      'z-index:95000', 'display:none', 'flex-direction:column', 'align-items:center',
-      'gap:10px', 'width:min(680px, 92vw)', 'padding:16px 20px', 'border-radius:16px',
-      'background:rgba(8,14,30,0.92)', 'border:1.5px solid rgba(56,189,248,0.45)',
-      'box-shadow:0 20px 50px rgba(0,0,0,0.75)', 'backdrop-filter:blur(16px)',
-      'font-family:Outfit,Segoe UI,sans-serif', 'color:#f8fafc', 'pointer-events:auto'
+      'position:fixed', 'inset:0', 'z-index:95000', 'display:none',
+      'pointer-events:none', 'font-family:Outfit,Segoe UI,sans-serif', 'color:#f8fafc'
     ].join(';');
     document.body.appendChild(hud);
     return hud;
@@ -539,6 +535,8 @@
     if (window._walkBeaconMesh && scene) { scene.remove(window._walkBeaconMesh); window._walkBeaconMesh = null; }
     const hud = document.getElementById('f1-prerace-briefing-hud');
     if (hud) hud.style.display = 'none';
+    const lb = document.getElementById('hud-leaderboard');
+    if (lb) lb.style.display = '';
   }
 
   window.startPreRaceGridWalk = () => {
@@ -548,14 +546,16 @@
     window.preRaceTimer = 0.0;
     window.raceState = "PRE_RACE_WALK";
 
-    // Hide main driving HUD cleanly during pre-race walk
+    // Hide main driving HUD & timing tower during cinematic grid walk
     const hudLayer = document.getElementById('hud-layer');
     if (hudLayer) hudLayer.style.display = 'none';
+    const lb = document.getElementById('hud-leaderboard');
+    if (lb) lb.style.display = 'none';
 
     const blanketMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9, metalness: 0.1 });
     const stripeMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
 
-    // Spawn black tyre blankets + grid engineers beside every car on the starting grid
+    // Spawn black tyre blankets + grid crew around cars on the starting grid
     racers.forEach((r, idx) => {
       if (!r.mesh) return;
       const wheelOffsets = [
@@ -577,20 +577,44 @@
         window._gridBlankets.push({ mesh: bGroup, side: wi % 2 === 0 ? -1 : 1, baseX: wo.x });
       });
 
-      // Spawn race engineer beside player & every 2nd AI car for authentic busy F1 grid
-      if (r.isPlayer || idx % 2 === 0) {
-        const teamCol = parseInt((F1_TEAMS[r.teamIndex || selectedTeamIndex]?.color || '#38bdf8').replace('#', ''), 16);
-        const eng = (typeof createChibiDriverModel === 'function') ? createChibiDriverModel(r.isPlayer ? teamCol : 0x334155) : null;
-        if (eng) {
-          const hd = r.mesh.rotation.y || 0;
-          const rightVec = new THREE.Vector3(Math.cos(hd), 0, -Math.sin(hd)).normalize();
-          const engPos = r.mesh.position.clone().addScaledVector(rightVec, 1.85);
-          eng.position.copy(engPos);
-          eng.lookAt(r.mesh.position.x, engPos.y, r.mesh.position.z);
-          if (typeof setDriverAnimation === 'function') setDriverAnimation(eng, "IDLE");
-          scene.add(eng);
-          window._gridEngineers.push({ mesh: eng, isPlayerEng: !!r.isPlayer, exitDir: rightVec.clone() });
-        }
+      const hd = r.mesh.rotation.y || 0;
+      const fwdVec = new THREE.Vector3(Math.sin(hd), 0, Math.cos(hd)).normalize();
+      const rightVec = new THREE.Vector3(Math.cos(hd), 0, -Math.sin(hd)).normalize();
+
+      if (r.isPlayer && typeof createChibiDriverModel === 'function') {
+        const teamCol = parseInt((F1_TEAMS[selectedTeamIndex]?.color || '#38bdf8').replace('#', ''), 16);
+        // 1. Race Engineer right beside cockpit halo (visible from inside cockpit!)
+        const chiefEng = createChibiDriverModel(teamCol);
+        const chiefPos = r.mesh.position.clone().addScaledVector(rightVec, 1.55).addScaledVector(fwdVec, 0.55);
+        chiefEng.position.copy(chiefPos);
+        chiefEng.lookAt(r.mesh.position.x + fwdVec.x * 0.2, chiefPos.y, r.mesh.position.z + fwdVec.z * 0.2);
+        if (typeof setDriverAnimation === 'function') setDriverAnimation(chiefEng, "IDLE");
+        scene.add(chiefEng);
+        window._gridEngineers.push({ mesh: chiefEng, isPlayerEng: true, exitDir: rightVec.clone() });
+
+        // 2. 4 Tyre Blanket Mechanics positioned cleanly around all 4 wheels of player's car
+        [
+          { rx: -1.45, fz: 1.40, side: -1 },
+          { rx: 1.45, fz: 1.40, side: 1 },
+          { rx: -1.45, fz: -1.35, side: -1 },
+          { rx: 1.45, fz: -1.35, side: 1 }
+        ].forEach(slot => {
+          const mech = createChibiDriverModel(0x1e293b);
+          const mPos = r.mesh.position.clone().addScaledVector(rightVec, slot.rx).addScaledVector(fwdVec, slot.fz);
+          mech.position.copy(mPos);
+          mech.lookAt(r.mesh.position.x + fwdVec.x * slot.fz, mPos.y, r.mesh.position.z + fwdVec.z * slot.fz);
+          if (typeof setDriverAnimation === 'function') setDriverAnimation(mech, "IDLE");
+          scene.add(mech);
+          window._gridEngineers.push({ mesh: mech, isPlayerEng: false, exitDir: rightVec.clone().multiplyScalar(slot.side) });
+        });
+      } else if (idx % 2 === 0 && typeof createChibiDriverModel === 'function') {
+        const eng = createChibiDriverModel(0x334155);
+        const engPos = r.mesh.position.clone().addScaledVector(rightVec, 1.65).addScaledVector(fwdVec, 0.3);
+        eng.position.copy(engPos);
+        eng.lookAt(r.mesh.position.x, engPos.y, r.mesh.position.z);
+        if (typeof setDriverAnimation === 'function') setDriverAnimation(eng, "IDLE");
+        scene.add(eng);
+        window._gridEngineers.push({ mesh: eng, isPlayerEng: false, exitDir: rightVec.clone() });
       }
     });
 
@@ -622,9 +646,11 @@
     }
 
     const hud = ensurePreRaceBriefingHUD();
-    hud.style.display = 'flex';
-    hud.innerHTML = `<div style="font-weight:900;letter-spacing:2px;font-size:0.9rem;color:#38bdf8;">STARTING GRID LINEUP — GRAND PRIX</div>
-      <div style="font-size:0.78rem;color:rgba(255,255,255,0.7);">All 20 cars on the grid with thermal tyre blankets fitted</div>`;
+    hud.style.display = 'block';
+    hud.innerHTML = `<div style="position:fixed;bottom:28px;left:50%;transform:translateX(-50%);background:rgba(8,14,30,0.84);border:1px solid rgba(56,189,248,0.35);padding:10px 22px;border-radius:999px;backdrop-filter:blur(12px);text-align:center;">
+      <span style="font-weight:900;letter-spacing:2px;font-size:0.82rem;color:#38bdf8;">STARTING GRID LINEUP</span>
+      <span style="font-size:0.78rem;color:rgba(255,255,255,0.75);margin-left:10px;">Tyre blankets fitted • Mechanics on grid</span>
+    </div>`;
   };
 
   function enterEngineerBriefingPhase() {
@@ -641,21 +667,32 @@
     const trackLabel = trackNames[activeTrack] || "Grand Prix Circuit";
 
     const hud = ensurePreRaceBriefingHUD();
-    hud.style.display = 'flex';
+    hud.style.display = 'block';
     hud.innerHTML = `
-      <div style="display:flex;justify-content:space-between;width:100%;align-items:center;border-bottom:1px solid rgba(255,255,255,0.1);padding-bottom:8px;">
-        <span style="font-weight:900;letter-spacing:1.5px;font-size:0.88rem;color:#38bdf8;">🎧 RACE ENGINEER — GRID BRIEFING (P${pIdx})</span>
-        <span style="font-size:0.72rem;color:#94a3b8;font-weight:700;">${trackLabel.toUpperCase()} • ${maxLaps} LAPS</span>
+      <!-- Story-Mode Right-Side Dialogue Choices (Genshin / GOW style) -->
+      <div style="position:fixed;right:26px;top:50%;transform:translateY(-50%);width:270px;display:flex;flex-direction:column;gap:8px;pointer-events:auto;">
+        <div style="font-size:0.65rem;font-weight:800;letter-spacing:1.8px;color:#38bdf8;text-transform:uppercase;padding-left:6px;text-shadow:0 2px 6px #000;">GRID BRIEFING • P${pIdx}</div>
+        <button id="btn-ask-strategy" style="text-align:left;padding:10px 14px;border-radius:10px;border:1px solid rgba(56,189,248,0.45);background:rgba(8,15,34,0.84);backdrop-filter:blur(10px);color:#f8fafc;font-weight:700;font-size:0.78rem;cursor:pointer;display:flex;align-items:center;gap:8px;box-shadow:0 6px 18px rgba(0,0,0,0.45);">
+          <span style="color:#38bdf8;">💬</span> What's the strategy?
+        </button>
+        <button id="btn-ask-weather" style="text-align:left;padding:10px 14px;border-radius:10px;border:1px solid rgba(56,189,248,0.45);background:rgba(8,15,34,0.84);backdrop-filter:blur(10px);color:#f8fafc;font-weight:700;font-size:0.78rem;cursor:pointer;display:flex;align-items:center;gap:8px;box-shadow:0 6px 18px rgba(0,0,0,0.45);">
+          <span style="color:#facc15;">💬</span> Weather condition?
+        </button>
+        <button id="btn-ask-grid" style="text-align:left;padding:10px 14px;border-radius:10px;border:1px solid rgba(56,189,248,0.45);background:rgba(8,15,34,0.84);backdrop-filter:blur(10px);color:#f8fafc;font-weight:700;font-size:0.78rem;cursor:pointer;display:flex;align-items:center;gap:8px;box-shadow:0 6px 18px rgba(0,0,0,0.45);">
+          <span style="color:#a78bfa;">💬</span> Track & rival pace?
+        </button>
+        <button id="btn-start-gp-race" style="margin-top:4px;text-align:left;padding:11px 14px;border-radius:10px;border:1px solid rgba(34,197,94,0.7);background:linear-gradient(135deg,rgba(22,163,74,0.92),rgba(34,197,94,0.92));color:#031207;font-weight:900;font-size:0.8rem;letter-spacing:0.6px;cursor:pointer;display:flex;align-items:center;gap:8px;box-shadow:0 8px 24px rgba(34,197,94,0.38);">
+          <span>▶</span> Pull Covers & Start Race
+        </button>
       </div>
-      <div id="f1-briefing-reply" style="width:100%;background:rgba(15,23,42,0.85);border:1px solid rgba(56,189,248,0.25);border-radius:10px;padding:10px 14px;font-size:0.82rem;line-height:1.45;color:#e2e8f0;">
-        "Copy, you're strapped in and ready. Ask me about strategy, weather, or rival pace before we pull the tyre blankets!"
+
+      <!-- Bottom Story Subtitle Strip -->
+      <div style="position:fixed;bottom:22px;left:50%;transform:translateX(-50%);width:min(600px,86vw);background:linear-gradient(180deg,rgba(6,11,24,0.78),rgba(6,11,24,0.94));border:1px solid rgba(255,255,255,0.12);border-radius:12px;padding:12px 18px;backdrop-filter:blur(10px);text-align:center;box-shadow:0 12px 32px rgba(0,0,0,0.6);">
+        <div style="font-size:0.68rem;font-weight:900;letter-spacing:1.6px;color:#38bdf8;margin-bottom:4px;">RACE ENGINEER</div>
+        <div id="f1-briefing-reply" style="font-size:0.84rem;line-height:1.45;color:#e2e8f0;">
+          "You're strapped into the cockpit. Ask about strategy, weather, or rival pace before we pull the tyre blankets."
+        </div>
       </div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;width:100%;justify-content:center;">
-        <button id="btn-ask-strategy" style="flex:1;min-width:150px;padding:9px 12px;border-radius:8px;border:1px solid rgba(56,189,248,0.4);background:rgba(56,189,248,0.14);color:#fff;font-weight:700;font-size:0.78rem;cursor:pointer;">📋 What's the strategy?</button>
-        <button id="btn-ask-weather" style="flex:1;min-width:150px;padding:9px 12px;border-radius:8px;border:1px solid rgba(56,189,248,0.4);background:rgba(56,189,248,0.14);color:#fff;font-weight:700;font-size:0.78rem;cursor:pointer;">🌤️ Weather condition?</button>
-        <button id="btn-ask-grid" style="flex:1;min-width:150px;padding:9px 12px;border-radius:8px;border:1px solid rgba(56,189,248,0.4);background:rgba(56,189,248,0.14);color:#fff;font-weight:700;font-size:0.78rem;cursor:pointer;">🏎️ Track & rival pace?</button>
-      </div>
-      <button id="btn-start-gp-race" style="width:100%;padding:11px 18px;border-radius:10px;border:none;background:linear-gradient(135deg,#16a34a,#22c55e);color:#041208;font-weight:900;font-size:0.9rem;letter-spacing:1.5px;cursor:pointer;box-shadow:0 6px 20px rgba(34,197,94,0.4);">🟢 PULL TYRE COVERS & START RACE</button>
     `;
 
     const replyEl = document.getElementById('f1-briefing-reply');
@@ -678,7 +715,7 @@
       window.preRacePhase = "TYRE_BLANKETS_OFF";
       window.preRaceTimer = 0.0;
       if (typeof speakEngineerRadio === 'function') speakEngineerRadio("Blankets off! Mechanics clear the grid, standby for lights!", 90);
-      hud.innerHTML = `<div style="font-weight:900;letter-spacing:2px;font-size:0.92rem;color:#22c55e;">TYRE BLANKETS REMOVED — MECHANICS CLEARING THE GRID</div>`;
+      hud.innerHTML = `<div style="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:rgba(8,14,30,0.88);border:1px solid rgba(34,197,94,0.45);padding:10px 22px;border-radius:999px;font-weight:900;letter-spacing:1.6px;font-size:0.84rem;color:#22c55e;">TYRE BLANKETS REMOVED — MECHANICS CLEARING GRID</div>`;
     };
   }
 
@@ -710,11 +747,15 @@
         window.preRacePhase = "DRIVER_WALK";
         window.preRaceTimer = 0.0;
         const hud = ensurePreRaceBriefingHUD();
-        hud.style.display = 'flex';
+        hud.style.display = 'block';
         hud.innerHTML = `
-          <div style="font-weight:900;letter-spacing:1.5px;font-size:0.9rem;color:#38bdf8;">WALK TO YOUR CAR ON THE GRID</div>
-          <div style="font-size:0.78rem;color:#cbd5e1;">Use <b>WASD / Arrows / Left Stick</b> to walk from the garage to your car</div>
-          <button id="btn-skip-grid-walk" style="padding:8px 18px;border-radius:8px;border:1px solid rgba(56,189,248,0.45);background:rgba(56,189,248,0.18);color:#fff;font-weight:800;font-size:0.76rem;cursor:pointer;">SIT IN CAR NOW ➔</button>
+          <div style="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;background:rgba(8,14,30,0.88);border:1px solid rgba(56,189,248,0.4);padding:10px 18px;border-radius:12px;backdrop-filter:blur(12px);pointer-events:auto;">
+            <div>
+              <div style="font-weight:900;letter-spacing:1.2px;font-size:0.8rem;color:#38bdf8;">WALK TO YOUR CAR ON THE GRID</div>
+              <div style="font-size:0.72rem;color:#cbd5e1;">Use <b>WASD / Arrows / Left Stick</b></div>
+            </div>
+            <button id="btn-skip-grid-walk" style="padding:7px 14px;border-radius:8px;border:1px solid rgba(56,189,248,0.45);background:rgba(56,189,248,0.2);color:#fff;font-weight:800;font-size:0.74rem;cursor:pointer;white-space:nowrap;">SIT IN CAR ➔</button>
+          </div>
         `;
         document.getElementById('btn-skip-grid-walk').onclick = enterEngineerBriefingPhase;
       }
@@ -765,10 +806,11 @@
       }
     }
     else if (window.preRacePhase === "ENGINEER_BRIEFING") {
-      // Frame cockpit + Race Engineer standing beside car
-      const camPos = pPos.clone().addScaledVector(right, 3.6).addScaledVector(fwd, 2.8).add(new THREE.Vector3(0, 1.55, 0));
-      camera.position.lerp(camPos, 0.1);
-      camera.lookAt(pPos.clone().addScaledVector(right, 0.6).add(new THREE.Vector3(0, 0.7, 0)));
+      // Authentic inside-cockpit POV looking past Halo & steering wheel toward Race Engineer beside car
+      const camPos = pPos.clone().addScaledVector(fwd, -0.05).add(new THREE.Vector3(0, 0.94, 0));
+      const lookTarget = pPos.clone().addScaledVector(right, 1.35).addScaledVector(fwd, 1.25).add(new THREE.Vector3(0, 0.85, 0));
+      camera.position.lerp(camPos, 0.14);
+      camera.lookAt(lookTarget);
       camera.updateProjectionMatrix();
     }
     else if (window.preRacePhase === "TYRE_BLANKETS_OFF") {
