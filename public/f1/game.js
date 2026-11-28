@@ -4518,7 +4518,9 @@
         window.preRacePhase = "NONE";
 
         const hudLayer = document.getElementById('hud-layer');
-        if (hudLayer) hudLayer.style.display = '';
+        if (hudLayer) hudLayer.style.display = 'flex';
+        const lb = document.getElementById('hud-leaderboard');
+        if (lb) lb.style.display = 'block';
         const lightsOverlay = document.getElementById('f1-starting-lights-overlay');
         if (lightsOverlay) {
           lightsOverlay.classList.remove('hidden');
@@ -4656,7 +4658,7 @@
         setTimeout(() => {
           overlay.classList.add('hidden');
           overlay.style.display = 'none';
-        }, 1200);
+        }, 450);
       }
 
       if (window.ApexAudio) window.ApexAudio.playBoost();
@@ -4684,6 +4686,12 @@
     if (terminalOverlay) terminalOverlay.style.display = 'none';
     const postRaceOverlay = document.getElementById('post-race-overlay');
     if (postRaceOverlay) postRaceOverlay.style.display = 'none';
+
+    // Ensure driving HUD and timing tower are visible when race begins
+    const hudLayer = document.getElementById('hud-layer');
+    if (hudLayer) hudLayer.style.display = 'flex';
+    const lb = document.getElementById('hud-leaderboard');
+    if (lb) lb.style.display = 'block';
 
     // Zero out damage and reset tyre wear
     carDamage = 0.0;
@@ -13313,12 +13321,12 @@ window.AIBrainManager = {
                 avoidanceOffset = racer.avoidanceSide === "LEFT" ? -3.8 : 3.8;
               }
 
-              if (latDiff < 2.0) {
-                if (minGapAhead < 5.5) {
-                  target = Math.min(target, closestAhead.speed * 0.90);
-                  emergencyBrake = true;
-                } else if (minGapAhead < 12.0 && racer.speed > closestAhead.speed) {
-                  target = Math.min(target, closestAhead.speed * 0.98);
+              if (latDiff < 2.6) {
+                if (minGapAhead < 8.5) {
+                  target = Math.min(target, closestAhead.speed * 0.92);
+                  emergencyBrake = (minGapAhead < 5.0);
+                } else if (minGapAhead < 18.0 && racer.speed > closestAhead.speed) {
+                  target = Math.min(target, closestAhead.speed * 0.97);
                 }
               }
             }
@@ -14160,34 +14168,24 @@ window.AIBrainManager = {
         }
 
         if (maxOverlap > 0.0) {
-          // 1. SOLID RIGID SEPARATION (Cars physically bounce apart — CANNOT pass inside!)
-          const sep = colNormal.clone().multiplyScalar(maxOverlap * 0.53);
+          // 1. SMOOTH WHEEL-TO-WHEEL SEPARATION (No violent teleporting or expensive track re-projection)
+          if (racerI.isPlayer || racerJ.isPlayer) {
+            const sep = colNormal.clone().multiplyScalar(Math.min(0.35, maxOverlap * 0.45));
+            if (racerI.isPlayer) playerKart.mesh.position.add(sep);
+            else racerI.sideOffset = THREE.MathUtils.clamp((racerI.sideOffset || 0) + (racerI.sideOffset >= racerJ.sideOffset ? 0.14 : -0.14), -6.8, 6.8);
 
-          if (racerI.isPlayer) {
-            playerKart.mesh.position.add(sep);
+            if (racerJ.isPlayer) playerKart.mesh.position.sub(sep);
+            else racerJ.sideOffset = THREE.MathUtils.clamp((racerJ.sideOffset || 0) + (racerJ.sideOffset >= racerI.sideOffset ? 0.14 : -0.14), -6.8, 6.8);
           } else {
-            racerI.mesh.position.add(sep);
-            if (typeof window.findNearestTrackProjection === 'function') {
-              const proj = window.findNearestTrackProjection(racerI.mesh.position);
-              racerI.currentOffset = proj.progress;
-              racerI.sideOffset = THREE.MathUtils.clamp(proj.lateralOffset, -7.6, 7.6);
-              racerI.targetSideOffset = racerI.sideOffset;
-            }
+            // AI-to-AI: clean lateral separation on spline without teleporting or disappearing
+            const pushSign = ((racerI.sideOffset || 0) >= (racerJ.sideOffset || 0)) ? 1 : -1;
+            racerI.sideOffset = THREE.MathUtils.clamp((racerI.sideOffset || 0) + pushSign * 0.16, -6.8, 6.8);
+            racerJ.sideOffset = THREE.MathUtils.clamp((racerJ.sideOffset || 0) - pushSign * 0.16, -6.8, 6.8);
+            racerI.targetSideOffset = racerI.sideOffset;
+            racerJ.targetSideOffset = racerJ.sideOffset;
           }
 
-          if (racerJ.isPlayer) {
-            playerKart.mesh.position.sub(sep);
-          } else {
-            racerJ.mesh.position.sub(sep);
-            if (typeof window.findNearestTrackProjection === 'function') {
-              const proj = window.findNearestTrackProjection(racerJ.mesh.position);
-              racerJ.currentOffset = proj.progress;
-              racerJ.sideOffset = THREE.MathUtils.clamp(proj.lateralOffset, -7.6, 7.6);
-              racerJ.targetSideOffset = racerJ.sideOffset;
-            }
-          }
-
-          // 2. Realistic Speed Exchange & Inelastic Momentum Transfer
+          // 2. Smooth F1 Racecraft Speed Matching (prevents chain-reaction pileups)
           const deltaCenter = posI.clone().sub(posJ).setY(0);
           const isRearEnd = Math.abs(colNormal.dot(fwdI)) > 0.60 || Math.abs(colNormal.dot(fwdJ)) > 0.60;
           const carIAhead = deltaCenter.dot(fwdI) >= 0;
@@ -14195,13 +14193,10 @@ window.AIBrainManager = {
           const trailingCar = carIAhead ? racerJ : racerI;
 
           if (isRearEnd) {
-            // Trailing car cannot exceed leading car speed; momentum transfer
-            trailingCar.speed = Math.min(trailingCar.speed, leadingCar.speed * 0.72);
-            leadingCar.speed = Math.max(leadingCar.speed, leadingCar.speed + 2.8);
+            trailingCar.speed = Math.max(0.0, Math.min(trailingCar.speed, leadingCar.speed * 0.90));
           } else {
-            // Side-by-side wheel banging speed scrub
-            racerI.speed *= 0.95;
-            racerJ.speed *= 0.95;
+            racerI.speed *= 0.985;
+            racerJ.speed *= 0.985;
           }
 
           const speedDiff = racerI.speed - racerJ.speed;
@@ -16576,23 +16571,35 @@ window.AIBrainManager = {
 
     const utterance = new SpeechSynthesisUtterance(msgItem.text);
     activeUtterance = utterance;
+    window._activeRadioUtterance = utterance; // Prevent Chrome GC from cutting off speech mid-sentence
 
     const voices = window.speechSynthesis.getVoices();
-    // Prioritize natural or Google US/UK English voices for fluent, high-fidelity speech
-    let bestVoice = voices.find(v => v.lang.startsWith('en') && v.name.includes('Google') && v.name.includes('US English'));
-    if (!bestVoice) bestVoice = voices.find(v => v.lang.startsWith('en') && v.name.includes('Google') && v.name.includes('UK English'));
-    if (!bestVoice) bestVoice = voices.find(v => v.lang.startsWith('en') && v.name.includes('Google'));
-    if (!bestVoice) bestVoice = voices.find(v => v.lang.startsWith('en') && v.name.includes('Natural'));
-    if (!bestVoice) bestVoice = voices.find(v => v.lang.startsWith('en') && v.name.includes('Microsoft'));
+    // Prioritize clear, reliable female English voices (local voices first so they never stutter/break)
+    const femaleKeywords = ['Female', 'Zira', 'Jenny', 'Aria', 'Samantha', 'Karen', 'Victoria', 'Tessa', 'Veena', 'Susan', 'Hazel', 'Libby', 'Sonia'];
+    let bestVoice = voices.find(v => v.lang.startsWith('en') && v.localService && femaleKeywords.some(k => v.name.includes(k)));
+    if (!bestVoice) bestVoice = voices.find(v => v.lang.startsWith('en') && femaleKeywords.some(k => v.name.includes(k)));
+    if (!bestVoice) bestVoice = voices.find(v => v.lang.startsWith('en') && v.name.includes('Google UK English Female'));
+    if (!bestVoice) bestVoice = voices.find(v => v.lang.startsWith('en') && v.localService);
     if (!bestVoice) bestVoice = voices.find(v => v.lang.startsWith('en'));
     
     if (bestVoice) {
       utterance.voice = bestVoice;
     }
 
-    utterance.volume = (typeof window.radioVolume === 'number') ? Math.max(0.05, Math.min(1.0, window.radioVolume)) : 1.0;
-    utterance.pitch = 0.90; // Natural, clear pitwall radio voice tone
-    utterance.rate = 1.02;
+    utterance.volume = (typeof window.radioVolume === 'number') ? Math.max(0.25, Math.min(1.0, window.radioVolume)) : 1.0;
+    utterance.pitch = 1.06; // Clear, natural female race engineer tone
+    utterance.rate = 0.98;
+
+    // Watchdog in case browser speechSynthesis stalls on onend
+    clearTimeout(window._radioWatchdogTimer);
+    window._radioWatchdogTimer = setTimeout(() => {
+      if (isRadioSpeaking) {
+        isRadioSpeaking = false;
+        currentRadioPriority = 0;
+        activeUtterance = null;
+        processRadioQueue();
+      }
+    }, 6500);
 
     utterance.onstart = () => {
       isRadioSpeaking = true;

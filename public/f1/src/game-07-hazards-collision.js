@@ -129,34 +129,24 @@
         }
 
         if (maxOverlap > 0.0) {
-          // 1. SOLID RIGID SEPARATION (Cars physically bounce apart — CANNOT pass inside!)
-          const sep = colNormal.clone().multiplyScalar(maxOverlap * 0.53);
+          // 1. SMOOTH WHEEL-TO-WHEEL SEPARATION (No violent teleporting or expensive track re-projection)
+          if (racerI.isPlayer || racerJ.isPlayer) {
+            const sep = colNormal.clone().multiplyScalar(Math.min(0.35, maxOverlap * 0.45));
+            if (racerI.isPlayer) playerKart.mesh.position.add(sep);
+            else racerI.sideOffset = THREE.MathUtils.clamp((racerI.sideOffset || 0) + (racerI.sideOffset >= racerJ.sideOffset ? 0.14 : -0.14), -6.8, 6.8);
 
-          if (racerI.isPlayer) {
-            playerKart.mesh.position.add(sep);
+            if (racerJ.isPlayer) playerKart.mesh.position.sub(sep);
+            else racerJ.sideOffset = THREE.MathUtils.clamp((racerJ.sideOffset || 0) + (racerJ.sideOffset >= racerI.sideOffset ? 0.14 : -0.14), -6.8, 6.8);
           } else {
-            racerI.mesh.position.add(sep);
-            if (typeof window.findNearestTrackProjection === 'function') {
-              const proj = window.findNearestTrackProjection(racerI.mesh.position);
-              racerI.currentOffset = proj.progress;
-              racerI.sideOffset = THREE.MathUtils.clamp(proj.lateralOffset, -7.6, 7.6);
-              racerI.targetSideOffset = racerI.sideOffset;
-            }
+            // AI-to-AI: clean lateral separation on spline without teleporting or disappearing
+            const pushSign = ((racerI.sideOffset || 0) >= (racerJ.sideOffset || 0)) ? 1 : -1;
+            racerI.sideOffset = THREE.MathUtils.clamp((racerI.sideOffset || 0) + pushSign * 0.16, -6.8, 6.8);
+            racerJ.sideOffset = THREE.MathUtils.clamp((racerJ.sideOffset || 0) - pushSign * 0.16, -6.8, 6.8);
+            racerI.targetSideOffset = racerI.sideOffset;
+            racerJ.targetSideOffset = racerJ.sideOffset;
           }
 
-          if (racerJ.isPlayer) {
-            playerKart.mesh.position.sub(sep);
-          } else {
-            racerJ.mesh.position.sub(sep);
-            if (typeof window.findNearestTrackProjection === 'function') {
-              const proj = window.findNearestTrackProjection(racerJ.mesh.position);
-              racerJ.currentOffset = proj.progress;
-              racerJ.sideOffset = THREE.MathUtils.clamp(proj.lateralOffset, -7.6, 7.6);
-              racerJ.targetSideOffset = racerJ.sideOffset;
-            }
-          }
-
-          // 2. Realistic Speed Exchange & Inelastic Momentum Transfer
+          // 2. Smooth F1 Racecraft Speed Matching (prevents chain-reaction pileups)
           const deltaCenter = posI.clone().sub(posJ).setY(0);
           const isRearEnd = Math.abs(colNormal.dot(fwdI)) > 0.60 || Math.abs(colNormal.dot(fwdJ)) > 0.60;
           const carIAhead = deltaCenter.dot(fwdI) >= 0;
@@ -164,13 +154,10 @@
           const trailingCar = carIAhead ? racerJ : racerI;
 
           if (isRearEnd) {
-            // Trailing car cannot exceed leading car speed; momentum transfer
-            trailingCar.speed = Math.min(trailingCar.speed, leadingCar.speed * 0.72);
-            leadingCar.speed = Math.max(leadingCar.speed, leadingCar.speed + 2.8);
+            trailingCar.speed = Math.max(0.0, Math.min(trailingCar.speed, leadingCar.speed * 0.90));
           } else {
-            // Side-by-side wheel banging speed scrub
-            racerI.speed *= 0.95;
-            racerJ.speed *= 0.95;
+            racerI.speed *= 0.985;
+            racerJ.speed *= 0.985;
           }
 
           const speedDiff = racerI.speed - racerJ.speed;

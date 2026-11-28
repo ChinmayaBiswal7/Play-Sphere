@@ -843,7 +843,9 @@
         window.preRacePhase = "NONE";
 
         const hudLayer = document.getElementById('hud-layer');
-        if (hudLayer) hudLayer.style.display = '';
+        if (hudLayer) hudLayer.style.display = 'flex';
+        const lb = document.getElementById('hud-leaderboard');
+        if (lb) lb.style.display = 'block';
         const lightsOverlay = document.getElementById('f1-starting-lights-overlay');
         if (lightsOverlay) {
           lightsOverlay.classList.remove('hidden');
@@ -981,7 +983,7 @@
         setTimeout(() => {
           overlay.classList.add('hidden');
           overlay.style.display = 'none';
-        }, 1200);
+        }, 450);
       }
 
       if (window.ApexAudio) window.ApexAudio.playBoost();
@@ -1009,6 +1011,12 @@
     if (terminalOverlay) terminalOverlay.style.display = 'none';
     const postRaceOverlay = document.getElementById('post-race-overlay');
     if (postRaceOverlay) postRaceOverlay.style.display = 'none';
+
+    // Ensure driving HUD and timing tower are visible when race begins
+    const hudLayer = document.getElementById('hud-layer');
+    if (hudLayer) hudLayer.style.display = 'flex';
+    const lb = document.getElementById('hud-leaderboard');
+    if (lb) lb.style.display = 'block';
 
     // Zero out damage and reset tyre wear
     carDamage = 0.0;

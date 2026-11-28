@@ -517,23 +517,35 @@
 
     const utterance = new SpeechSynthesisUtterance(msgItem.text);
     activeUtterance = utterance;
+    window._activeRadioUtterance = utterance; // Prevent Chrome GC from cutting off speech mid-sentence
 
     const voices = window.speechSynthesis.getVoices();
-    // Prioritize natural or Google US/UK English voices for fluent, high-fidelity speech
-    let bestVoice = voices.find(v => v.lang.startsWith('en') && v.name.includes('Google') && v.name.includes('US English'));
-    if (!bestVoice) bestVoice = voices.find(v => v.lang.startsWith('en') && v.name.includes('Google') && v.name.includes('UK English'));
-    if (!bestVoice) bestVoice = voices.find(v => v.lang.startsWith('en') && v.name.includes('Google'));
-    if (!bestVoice) bestVoice = voices.find(v => v.lang.startsWith('en') && v.name.includes('Natural'));
-    if (!bestVoice) bestVoice = voices.find(v => v.lang.startsWith('en') && v.name.includes('Microsoft'));
+    // Prioritize clear, reliable female English voices (local voices first so they never stutter/break)
+    const femaleKeywords = ['Female', 'Zira', 'Jenny', 'Aria', 'Samantha', 'Karen', 'Victoria', 'Tessa', 'Veena', 'Susan', 'Hazel', 'Libby', 'Sonia'];
+    let bestVoice = voices.find(v => v.lang.startsWith('en') && v.localService && femaleKeywords.some(k => v.name.includes(k)));
+    if (!bestVoice) bestVoice = voices.find(v => v.lang.startsWith('en') && femaleKeywords.some(k => v.name.includes(k)));
+    if (!bestVoice) bestVoice = voices.find(v => v.lang.startsWith('en') && v.name.includes('Google UK English Female'));
+    if (!bestVoice) bestVoice = voices.find(v => v.lang.startsWith('en') && v.localService);
     if (!bestVoice) bestVoice = voices.find(v => v.lang.startsWith('en'));
     
     if (bestVoice) {
       utterance.voice = bestVoice;
     }
 
-    utterance.volume = (typeof window.radioVolume === 'number') ? Math.max(0.05, Math.min(1.0, window.radioVolume)) : 1.0;
-    utterance.pitch = 0.90; // Natural, clear pitwall radio voice tone
-    utterance.rate = 1.02;
+    utterance.volume = (typeof window.radioVolume === 'number') ? Math.max(0.25, Math.min(1.0, window.radioVolume)) : 1.0;
+    utterance.pitch = 1.06; // Clear, natural female race engineer tone
+    utterance.rate = 0.98;
+
+    // Watchdog in case browser speechSynthesis stalls on onend
+    clearTimeout(window._radioWatchdogTimer);
+    window._radioWatchdogTimer = setTimeout(() => {
+      if (isRadioSpeaking) {
+        isRadioSpeaking = false;
+        currentRadioPriority = 0;
+        activeUtterance = null;
+        processRadioQueue();
+      }
+    }, 6500);
 
     utterance.onstart = () => {
       isRadioSpeaking = true;

@@ -1039,12 +1039,12 @@
                 avoidanceOffset = racer.avoidanceSide === "LEFT" ? -3.8 : 3.8;
               }
 
-              if (latDiff < 2.0) {
-                if (minGapAhead < 5.5) {
-                  target = Math.min(target, closestAhead.speed * 0.90);
-                  emergencyBrake = true;
-                } else if (minGapAhead < 12.0 && racer.speed > closestAhead.speed) {
-                  target = Math.min(target, closestAhead.speed * 0.98);
+              if (latDiff < 2.6) {
+                if (minGapAhead < 8.5) {
+                  target = Math.min(target, closestAhead.speed * 0.92);
+                  emergencyBrake = (minGapAhead < 5.0);
+                } else if (minGapAhead < 18.0 && racer.speed > closestAhead.speed) {
+                  target = Math.min(target, closestAhead.speed * 0.97);
                 }
               }
             }
