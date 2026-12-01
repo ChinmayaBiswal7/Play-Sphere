@@ -270,9 +270,9 @@ export function createStadium(selectedStadiumVal = 'default', onLoadCallback) {
     window.stadium.add(outfield);
 
     // ── 3D INSTANCED OUTFIELD GRASS BLADES / PATCHES ─────────────────────────
-    const grassCount = 12000;
-    const bladeGeo = new THREE.ConeGeometry(0.055, 0.14, 3);
-    bladeGeo.translate(0, 0.07, 0);
+    const grassCount = 18000;
+    const bladeGeo = new THREE.ConeGeometry(0.065, 0.19, 3);
+    bladeGeo.translate(0, 0.095, 0);
     const bladeMat = new THREE.MeshStandardMaterial({
       color: '#22c55e',
       roughness: 0.85,
@@ -329,20 +329,16 @@ export function createStadium(selectedStadiumVal = 'default', onLoadCallback) {
       for (let row = 0; row < tc.rows; row++) {
         const t = row / tc.rows;
         const rowR = tc.innerR + (tc.outerR - tc.innerR) * t;
-        const rowY = tc.baseY + h * t + 0.8;
+        const rowY = tc.baseY + h * t + 0.6;
         const colIdx = row % tc.seatColors.length;
-        const seatMat = new THREE.MeshStandardMaterial({ color: tc.seatColors[colIdx], roughness: 0.6 });
-
-        const SEAT_SEGS = 96;
-        // Hoist seat geometry — ~2,800 seats share one geometry
-        const seatGeo = new THREE.BoxGeometry(0.5, 0.35, 0.4);
-        for (let s = 0; s < SEAT_SEGS; s++) {
-          const ang = (s / SEAT_SEGS) * Math.PI * 2;
-          const seat = new THREE.Mesh(seatGeo, seatMat);
-          seat.position.set(Math.sin(ang) * rowR, rowY, Math.cos(ang) * rowR - 10.0);
-          seat.rotation.y = ang;
-          window.stadium.add(seat);
-        }
+        const seatMat = new THREE.MeshStandardMaterial({ color: tc.seatColors[colIdx], roughness: 0.75, side: THREE.DoubleSide });
+        const benchRing = new THREE.Mesh(
+          new THREE.RingGeometry(rowR - 0.35, rowR + 0.35, 72),
+          seatMat
+        );
+        benchRing.rotation.x = -Math.PI / 2;
+        benchRing.position.set(0, rowY, -10.0);
+        window.stadium.add(benchRing);
       }
     });
 

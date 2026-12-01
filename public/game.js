@@ -1,10 +1,10 @@
-import { CricketAudio } from './useCricketAudio.js?v=56';
-import './js/globals.js?v=56';
-import './js/state.js?v=56';
-import './js/models.js?v=56';
-import './js/fielders.js?v=56';
-import './js/ui.js?v=56';
-import './js/profile.js?v=56';
+import { CricketAudio } from './useCricketAudio.js?v=57';
+import './js/globals.js?v=57';
+import './js/state.js?v=57';
+import './js/models.js?v=57';
+import './js/fielders.js?v=57';
+import './js/ui.js?v=57';
+import './js/profile.js?v=57';
 
 const profile = window.profile;
 
