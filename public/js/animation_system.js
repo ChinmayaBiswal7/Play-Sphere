@@ -863,46 +863,55 @@ function updateBatsmanAnimation(dt) {
   const handSign = isLeft ? -1 : 1; // +1 right-handed, -1 left-handed
   const t = window.clock ? window.clock.getElapsedTime() : 0;
   const isBackFootShot = (style === 'PULL' || (window.controllerInput && window.controllerInput.backFoot));
+  const isReadyToBat = isPlaying && !window.entranceCutsceneActive && !window.tossCutsceneActive &&
+    (window.gameState === window.STATES.BOWL_READY || window.gameState === window.STATES.BALL_IN_FLIGHT);
 
-  // Target joint angles for procedural articulated batsman
-  let tLeftLegX = -0.34, tRightLegX = -0.34;
-  let tLeftLegZ = -0.13, tRightLegZ = 0.13;
-  let tLeftKneeX = 0.56, tRightKneeX = 0.56;
-  let tTorsoX = 0.24, tTorsoY = 0.54, tTorsoRotY = 0.0, tTorsoRotZ = 0.0;
-  let tHeadY = -handSign * (Math.PI / 2.4);
-  let tHeadX = 0.08;
-  let tRightArmX = -0.68, tRightArmZ = -0.18;
-  let tLeftArmX  =  0.32, tLeftArmZ  =  0.22;
-  let tRightForeX = -0.95, tRightForeZ = -0.45;
-  let tLeftForeX  = -0.75, tLeftForeZ  =  0.25;
-  let tBatX = 0.42, tBatY = 0.0, tBatZ = 0.15;
-  let tRightHandX = 0.05, tLeftHandX = 0.05;
+  // Target joint angles for procedural articulated batsman (default: upright relaxed standing)
+  let tLeftLegX = -0.05, tRightLegX = -0.05;
+  let tLeftLegZ = -0.08, tRightLegZ = 0.08;
+  let tLeftKneeX = 0.10, tRightKneeX = 0.10;
+  let tTorsoX = 0.02, tTorsoY = 0.60, tTorsoRotY = 0.0, tTorsoRotZ = 0.0;
+  let tHeadY = 0.0;
+  let tHeadX = 0.0;
+  let tRightArmX = -0.10, tRightArmZ = 0.08 * handSign;
+  let tLeftArmX  = -0.08, tLeftArmZ  = -0.08 * handSign;
+  let tRightForeX = -0.25, tRightForeZ = 0.0;
+  let tLeftForeX  = -0.20, tLeftForeZ  = 0.0;
+  let tBatX = 0.15, tBatY = 0.0, tBatZ = 0.0;
+  let tRightHandX = 0.0, tLeftHandX = 0.0;
 
   if (window.swingPhase === 1) {
-    // Phase 1: Trigger / Backlift — weight shifts back, bat rises, wrists cock
+    // Phase 1: Trigger / Backlift — bat lifts up toward keeper/slips, wrists cock
     window.swingT += dt * 6.5;
     const p = Math.min(window.swingT, 1);
 
-    tRightForeZ = THREE.MathUtils.lerp(-0.45, -1.15, p);
-    tRightForeX = THREE.MathUtils.lerp(-0.95, -0.55, p);
-    tLeftForeX  = THREE.MathUtils.lerp(-0.75, -0.45, p);
-    tRightArmX  = THREE.MathUtils.lerp(-0.68, -0.95, p);
-    tLeftArmX   = THREE.MathUtils.lerp(0.32,  -0.45, p);
+    tHeadY      = handSign * (Math.PI / 2.2);
+    tRightArmX  = THREE.MathUtils.lerp(-0.38, -0.85, p);
+    tRightArmZ  = THREE.MathUtils.lerp(0.34 * handSign, 0.42 * handSign, p);
+    tRightForeX = THREE.MathUtils.lerp(-0.78, -0.50, p);
+    tRightForeZ = THREE.MathUtils.lerp(-0.75 * handSign, -0.95 * handSign, p);
 
-    tTorsoRotY  = THREE.MathUtils.lerp(0.0, -0.42 * handSign, p);
-    tTorsoX     = THREE.MathUtils.lerp(0.24, 0.18, p);
-    tTorsoY     = THREE.MathUtils.lerp(0.54, 0.55, p);
+    tLeftArmX   = THREE.MathUtils.lerp(-0.46, -0.75, p);
+    tLeftArmZ   = THREE.MathUtils.lerp(-0.18 * handSign, -0.10 * handSign, p);
+    tLeftForeX  = THREE.MathUtils.lerp(-0.82, -0.55, p);
+    tLeftForeZ  = THREE.MathUtils.lerp(0.68 * handSign, 0.85 * handSign, p);
 
-    // Slight crouch & back-knee load
-    tLeftLegX   = THREE.MathUtils.lerp(-0.34, -0.28, p);
-    tRightLegX  = THREE.MathUtils.lerp(-0.34, -0.44, p);
-    tLeftKneeX  = THREE.MathUtils.lerp(0.56,  0.48, p);
-    tRightKneeX = THREE.MathUtils.lerp(0.56,  0.72, p);
+    tTorsoRotY  = THREE.MathUtils.lerp(0.08 * handSign, -0.38 * handSign, p);
+    tTorsoX     = THREE.MathUtils.lerp(0.14, 0.16, p);
+    tTorsoY     = THREE.MathUtils.lerp(0.56, 0.56, p);
 
-    tBatX = THREE.MathUtils.lerp(0.42, 1.35, p);
-    tBatZ = THREE.MathUtils.lerp(0.15, 0.35 * handSign, p);
-    tRightHandX = -0.45 * p;
-    tLeftHandX  = -0.30 * p;
+    tLeftLegX   = THREE.MathUtils.lerp(-0.22, -0.20, p);
+    tRightLegX  = THREE.MathUtils.lerp(-0.22, -0.34, p);
+    tLeftKneeX  = THREE.MathUtils.lerp(0.40,  0.36, p);
+    tRightKneeX = THREE.MathUtils.lerp(0.40,  0.58, p);
+    tLeftLegZ   = -0.14;
+    tRightLegZ  =  0.14;
+
+    tBatX = THREE.MathUtils.lerp(1.05, 1.55, p);
+    tBatY = 0.25 * handSign;
+    tBatZ = THREE.MathUtils.lerp(-0.58 * handSign, -0.85 * handSign, p);
+    tRightHandX = -0.40 * p;
+    tLeftHandX  = -0.28 * p;
 
     window.batsmanMesh.position.z = THREE.MathUtils.lerp(window.batsmanMesh.position.z, window.BATSMAN_CREASE_Z + 0.12, p);
     if (window.swingT >= 1) { window.swingPhase = 2; window.swingT = 0; }
@@ -911,72 +920,76 @@ function updateBatsmanAnimation(dt) {
     window.swingT += dt * 9.5;
     const p = Math.min(window.swingT, 1);
 
+    tHeadY     = handSign * (Math.PI / 2.2);
+    tLeftLegZ  = -0.14;
+    tRightLegZ =  0.14;
+
     if (isBackFootShot) {
       // Pull / Back-foot punch: weight back, back knee bent, horizontal whip
-      tLeftLegX   = THREE.MathUtils.lerp(-0.28, -0.15, p);
-      tLeftKneeX  = THREE.MathUtils.lerp(0.48,  0.25, p);
-      tRightLegX  = THREE.MathUtils.lerp(-0.44, -0.62, p);
-      tRightKneeX = THREE.MathUtils.lerp(0.72,  0.88, p);
-      tTorsoY     = THREE.MathUtils.lerp(0.55,  0.50, p);
-      tTorsoX     = THREE.MathUtils.lerp(0.18,  0.10, p);
-      tTorsoRotY  = THREE.MathUtils.lerp(-0.42 * handSign, 0.78 * handSign, p);
-      tRightArmX  = THREE.MathUtils.lerp(-0.95, -0.55, p);
-      tLeftArmX   = THREE.MathUtils.lerp(-0.45, -0.45, p);
-      tRightForeZ = THREE.MathUtils.lerp(-1.15,  0.95, p);
-      tBatX       = THREE.MathUtils.lerp(1.35,  -0.65, p);
-      tBatZ       = THREE.MathUtils.lerp(0.35 * handSign, -1.25 * handSign, p);
+      tLeftLegX   = THREE.MathUtils.lerp(-0.20, -0.15, p);
+      tLeftKneeX  = THREE.MathUtils.lerp(0.36,  0.24, p);
+      tRightLegX  = THREE.MathUtils.lerp(-0.34, -0.55, p);
+      tRightKneeX = THREE.MathUtils.lerp(0.58,  0.80, p);
+      tTorsoY     = THREE.MathUtils.lerp(0.56,  0.52, p);
+      tTorsoX     = THREE.MathUtils.lerp(0.16,  0.08, p);
+      tTorsoRotY  = THREE.MathUtils.lerp(-0.38 * handSign, 0.78 * handSign, p);
+      tRightArmX  = THREE.MathUtils.lerp(-0.85, -0.55, p);
+      tLeftArmX   = THREE.MathUtils.lerp(-0.75, -0.45, p);
+      tRightForeZ = THREE.MathUtils.lerp(-0.95 * handSign, 0.75 * handSign, p);
+      tBatX       = THREE.MathUtils.lerp(1.55, -0.35, p);
+      tBatZ       = THREE.MathUtils.lerp(-0.85 * handSign, 0.85 * handSign, p);
       window.batsmanMesh.position.z = THREE.MathUtils.lerp(window.batsmanMesh.position.z, window.BATSMAN_CREASE_Z + 0.16, p);
     } else if (style === 'DEFENSE') {
       // Forward defensive press: compact stride, soft hands, dead bat
-      tLeftLegX   = THREE.MathUtils.lerp(-0.28, -0.62, p);
-      tLeftKneeX  = THREE.MathUtils.lerp(0.48,  0.76, p);
-      tRightLegX  = THREE.MathUtils.lerp(-0.44,  0.15, p);
-      tRightKneeX = THREE.MathUtils.lerp(0.72,  0.25, p);
-      tTorsoY     = THREE.MathUtils.lerp(0.55,  0.51, p);
-      tTorsoX     = THREE.MathUtils.lerp(0.18,  0.34, p);
-      tTorsoRotY  = THREE.MathUtils.lerp(-0.42 * handSign, 0.12 * handSign, p);
-      tRightArmX  = THREE.MathUtils.lerp(-0.95, -0.25, p);
-      tLeftArmX   = THREE.MathUtils.lerp(-0.45,  0.35, p);
-      tRightForeZ = THREE.MathUtils.lerp(-1.15,  0.35, p);
-      tBatX       = THREE.MathUtils.lerp(1.35,  0.15, p);
-      tBatZ       = THREE.MathUtils.lerp(0.35 * handSign, -0.05, p);
+      tLeftLegX   = THREE.MathUtils.lerp(-0.20, -0.58, p);
+      tLeftKneeX  = THREE.MathUtils.lerp(0.36,  0.72, p);
+      tRightLegX  = THREE.MathUtils.lerp(-0.34,  0.15, p);
+      tRightKneeX = THREE.MathUtils.lerp(0.58,  0.25, p);
+      tTorsoY     = THREE.MathUtils.lerp(0.56,  0.52, p);
+      tTorsoX     = THREE.MathUtils.lerp(0.16,  0.28, p);
+      tTorsoRotY  = THREE.MathUtils.lerp(-0.38 * handSign, 0.14 * handSign, p);
+      tRightArmX  = THREE.MathUtils.lerp(-0.85, -0.35, p);
+      tLeftArmX   = THREE.MathUtils.lerp(-0.75, -0.30, p);
+      tRightForeZ = THREE.MathUtils.lerp(-0.95 * handSign, -0.25 * handSign, p);
+      tBatX       = THREE.MathUtils.lerp(1.55,  0.55, p);
+      tBatZ       = THREE.MathUtils.lerp(-0.85 * handSign, 0.10 * handSign, p);
       window.batsmanMesh.position.z = THREE.MathUtils.lerp(window.batsmanMesh.position.z, window.BATSMAN_CREASE_Z - 0.22, p);
     } else if (style === 'POWER') {
-      // Helicopter / Slog: deep crouch, explosive hip rotation, whippy arc
-      tLeftLegX   = THREE.MathUtils.lerp(-0.28, -0.72, p);
-      tLeftKneeX  = THREE.MathUtils.lerp(0.48,  0.86, p);
-      tRightLegX  = THREE.MathUtils.lerp(-0.44,  0.22, p);
-      tRightKneeX = THREE.MathUtils.lerp(0.72,  0.30, p);
-      tTorsoY     = THREE.MathUtils.lerp(0.55,  0.48, p);
-      tTorsoX     = THREE.MathUtils.lerp(0.18,  0.22, p);
-      tTorsoRotY  = THREE.MathUtils.lerp(-0.42 * handSign, 0.95 * handSign, p);
-      tRightArmX  = THREE.MathUtils.lerp(-0.95,  0.75, p);
-      tLeftArmX   = THREE.MathUtils.lerp(-0.45,  0.80, p);
-      tRightForeZ = THREE.MathUtils.lerp(-1.15,  1.35, p);
-      tBatX       = THREE.MathUtils.lerp(1.35, -1.65, p);
-      tBatZ       = THREE.MathUtils.lerp(0.35 * handSign, -0.70 * handSign, p);
+      // Helicopter / Slog: deep stride, explosive hip rotation, whippy arc
+      tLeftLegX   = THREE.MathUtils.lerp(-0.20, -0.68, p);
+      tLeftKneeX  = THREE.MathUtils.lerp(0.36,  0.80, p);
+      tRightLegX  = THREE.MathUtils.lerp(-0.34,  0.22, p);
+      tRightKneeX = THREE.MathUtils.lerp(0.58,  0.30, p);
+      tTorsoY     = THREE.MathUtils.lerp(0.56,  0.50, p);
+      tTorsoX     = THREE.MathUtils.lerp(0.16,  0.18, p);
+      tTorsoRotY  = THREE.MathUtils.lerp(-0.38 * handSign, 0.92 * handSign, p);
+      tRightArmX  = THREE.MathUtils.lerp(-0.85,  0.55, p);
+      tLeftArmX   = THREE.MathUtils.lerp(-0.75,  0.65, p);
+      tRightForeZ = THREE.MathUtils.lerp(-0.95 * handSign, 0.95 * handSign, p);
+      tBatX       = THREE.MathUtils.lerp(1.55, -0.95, p);
+      tBatZ       = THREE.MathUtils.lerp(-0.85 * handSign, 1.05 * handSign, p);
       window.batsmanMesh.position.z = THREE.MathUtils.lerp(window.batsmanMesh.position.z, window.BATSMAN_CREASE_Z - 0.28, p);
     } else {
-      // Cover Drive / Lofted Drive: classic front-foot stride, head over ball, full face swing
+      // Cover Drive / Lofted Drive: front-foot stride toward pitch, bat swings through toward bowler
       const isLoft = (style === 'LOFT');
-      tLeftLegX   = THREE.MathUtils.lerp(-0.28, -0.76, p);
-      tLeftKneeX  = THREE.MathUtils.lerp(0.48,  0.84, p);
-      tRightLegX  = THREE.MathUtils.lerp(-0.44,  0.28, p);
-      tRightKneeX = THREE.MathUtils.lerp(0.72,  0.24, p);
-      tTorsoY     = THREE.MathUtils.lerp(0.55,  0.50, p);
-      tTorsoX     = THREE.MathUtils.lerp(0.18,  isLoft ? 0.16 : 0.30, p);
-      tTorsoRotY  = THREE.MathUtils.lerp(-0.42 * handSign, 0.52 * handSign, p);
-      tRightArmX  = THREE.MathUtils.lerp(-0.95,  isLoft ? 0.72 : 0.48, p);
-      tLeftArmX   = THREE.MathUtils.lerp(-0.45,  isLoft ? 0.85 : 0.62, p);
-      tRightForeZ = THREE.MathUtils.lerp(-1.15,  1.15, p);
-      tRightForeX = THREE.MathUtils.lerp(-0.55,  0.25, p);
-      tBatX       = THREE.MathUtils.lerp(1.35,  isLoft ? -1.55 : -1.20, p);
-      tBatZ       = THREE.MathUtils.lerp(0.35 * handSign, -0.22 * handSign, p);
+      tLeftLegX   = THREE.MathUtils.lerp(-0.20, -0.70, p);
+      tLeftKneeX  = THREE.MathUtils.lerp(0.36,  0.78, p);
+      tRightLegX  = THREE.MathUtils.lerp(-0.34,  0.26, p);
+      tRightKneeX = THREE.MathUtils.lerp(0.58,  0.22, p);
+      tTorsoY     = THREE.MathUtils.lerp(0.56,  0.52, p);
+      tTorsoX     = THREE.MathUtils.lerp(0.16,  isLoft ? 0.14 : 0.24, p);
+      tTorsoRotY  = THREE.MathUtils.lerp(-0.38 * handSign, 0.50 * handSign, p);
+      tRightArmX  = THREE.MathUtils.lerp(-0.85,  isLoft ? 0.45 : 0.22, p);
+      tLeftArmX   = THREE.MathUtils.lerp(-0.75,  isLoft ? 0.55 : 0.35, p);
+      tRightForeZ = THREE.MathUtils.lerp(-0.95 * handSign, 0.65 * handSign, p);
+      tRightForeX = THREE.MathUtils.lerp(-0.50,  0.15, p);
+      tBatX       = THREE.MathUtils.lerp(1.55,  isLoft ? -0.90 : -0.45, p);
+      tBatZ       = THREE.MathUtils.lerp(-0.85 * handSign, 0.85 * handSign, p);
       window.batsmanMesh.position.z = THREE.MathUtils.lerp(window.batsmanMesh.position.z, window.BATSMAN_CREASE_Z - 0.34, p);
     }
 
-    tRightHandX = 0.65 * p;
-    tLeftHandX  = 0.45 * p;
+    tRightHandX = 0.55 * p;
+    tLeftHandX  = 0.40 * p;
     if (window.swingT >= 1) { window.swingPhase = 3; window.swingT = 0; }
   } else if (window.swingPhase === 3) {
     // Phase 3: Follow-through — high finish & balanced recovery
@@ -984,50 +997,91 @@ function updateBatsmanAnimation(dt) {
     const p = Math.min(window.swingT, 1);
     const isDef = (style === 'DEFENSE');
 
-    tLeftLegX   = THREE.MathUtils.lerp(isBackFootShot ? -0.15 : -0.70, -0.34, p);
-    tLeftKneeX  = THREE.MathUtils.lerp(isBackFootShot ?  0.25 :  0.80,  0.56, p);
-    tRightLegX  = THREE.MathUtils.lerp(isBackFootShot ? -0.62 :  0.24, -0.34, p);
-    tRightKneeX = THREE.MathUtils.lerp(isBackFootShot ?  0.88 :  0.24,  0.56, p);
+    tHeadY      = handSign * (Math.PI / 2.2);
+    tLeftLegZ   = -0.14;
+    tRightLegZ  =  0.14;
+    tLeftLegX   = THREE.MathUtils.lerp(isBackFootShot ? -0.15 : -0.65, -0.22, p);
+    tLeftKneeX  = THREE.MathUtils.lerp(isBackFootShot ?  0.24 :  0.75,  0.40, p);
+    tRightLegX  = THREE.MathUtils.lerp(isBackFootShot ? -0.55 :  0.24, -0.22, p);
+    tRightKneeX = THREE.MathUtils.lerp(isBackFootShot ?  0.80 :  0.22,  0.40, p);
 
-    tRightForeZ = THREE.MathUtils.lerp(1.0,  0.55, p);
-    tRightForeX = THREE.MathUtils.lerp(0.2,  0.05, p);
-    tRightArmX  = THREE.MathUtils.lerp(0.45, 0.15, p);
-    tTorsoRotY  = THREE.MathUtils.lerp(0.55 * handSign, 0.35 * handSign, p);
-    tTorsoX     = THREE.MathUtils.lerp(0.25, 0.12, p);
-    tTorsoY     = THREE.MathUtils.lerp(0.50, 0.56, p);
-    tBatX       = THREE.MathUtils.lerp(isDef ? 0.15 : -1.2, isDef ? 0.35 : -1.9, p);
-    tBatZ       = THREE.MathUtils.lerp(-0.2 * handSign, -0.75 * handSign, p);
-    tRightHandX = 0.35 * (1 - p);
-    tLeftHandX  = 0.25 * (1 - p);
+    tRightForeZ = THREE.MathUtils.lerp(0.65 * handSign, -0.50 * handSign, p);
+    tRightForeX = THREE.MathUtils.lerp(0.15, -0.60, p);
+    tRightArmX  = THREE.MathUtils.lerp(0.25, -0.35, p);
+    tLeftArmX   = THREE.MathUtils.lerp(0.35, -0.40, p);
+    tTorsoRotY  = THREE.MathUtils.lerp(0.50 * handSign, 0.15 * handSign, p);
+    tTorsoX     = THREE.MathUtils.lerp(0.22, 0.14, p);
+    tTorsoY     = THREE.MathUtils.lerp(0.52, 0.56, p);
+    tBatX       = THREE.MathUtils.lerp(isDef ? 0.55 : -0.50, isDef ? 0.90 : 0.85, p);
+    tBatZ       = THREE.MathUtils.lerp(0.85 * handSign, -0.45 * handSign, p);
+    tRightHandX = 0.30 * (1 - p);
+    tLeftHandX  = 0.20 * (1 - p);
 
     if (window.swingT >= 1) { window.swingPhase = 0; window.swingT = 0; }
-  } else {
-    // Phase 0: Authentic Cricket Batting Guard Stance (side-on, bent knees, bat tap)
-    const tap = (isPlaying && (window.gameState === window.STATES.BOWL_READY || window.gameState === window.STATES.BALL_IN_FLIGHT))
-      ? Math.sin(t * 4.8) * 0.045
-      : Math.sin(t * 2.0) * 0.015;
-    const breathe = Math.sin(t * 2.4) * 0.012;
+  } else if (isReadyToBat) {
+    // Phase 0 (Active Ready Guard Stance): side-on, upright-athletic, elbow toward bowler, bat angled back toward keeper
+    const tap = Math.sin(t * 4.2) * 0.04;
+    const breathe = Math.sin(t * 2.4) * 0.01;
 
-    tLeftLegX   = -0.36;
-    tRightLegX  = -0.36;
-    tLeftKneeX  =  0.60;
-    tRightKneeX =  0.60;
-    tTorsoX     =  0.26 + breathe;
-    tTorsoY     =  0.53 - breathe * 0.5;
-    tTorsoRotY  = -0.06 * handSign;
-    tRightArmX  = -0.72 + tap;
-    tLeftArmX   =  0.34 - tap * 0.5;
-    tRightForeX = -0.92 + tap;
-    tRightForeZ = -0.48;
-    tBatX       =  0.42 + tap * 1.4;
-    tBatZ       =  0.15 * handSign;
+    tHeadY      = handSign * (Math.PI / 2.2); // Turn head to look at bowler over front shoulder!
+    tHeadX      = 0.04;
+    tLeftLegX   = -0.22;
+    tRightLegX  = -0.22;
+    tLeftKneeX  =  0.40;
+    tRightKneeX =  0.40;
+    tLeftLegZ   = -0.14;
+    tRightLegZ  =  0.14;
+
+    tTorsoX     =  0.14 + breathe; // Upright athletic poise, NOT hunched!
+    tTorsoY     =  0.56 - breathe * 0.4;
+    tTorsoRotY  =  0.08 * handSign;
+
+    // Lead arm (+X = bowler side): shoulder & elbow point toward bowler, forearm crosses to grip
+    tRightArmX  = -0.38 + tap * 0.4;
+    tRightArmZ  =  0.34 * handSign;
+    tRightForeX = -0.78 + tap * 0.6;
+    tRightForeZ = -0.75 * handSign;
+
+    // Trail arm (-X = keeper side): reaches across to bottom of bat handle
+    tLeftArmX   = -0.46 + tap * 0.3;
+    tLeftArmZ   = -0.18 * handSign;
+    tLeftForeX  = -0.82 + tap * 0.5;
+    tLeftForeZ  =  0.68 * handSign;
+
+    // Bat: handle at front hands, blade/toe angled DOWN and BACK toward keeper (-X local = +Z world)
+    tBatX       =  1.05 + tap;
+    tBatY       =  0.25 * handSign;
+    tBatZ       = -0.58 * handSign;
+  } else {
+    // Standing / Talking / Main Menu / Between Overs: upright relaxed posture (no bending!)
+    const breathe = Math.sin(t * 1.8) * 0.008;
+    tTorsoX     = 0.02 + breathe;
+    tTorsoY     = 0.60;
+    tLeftLegX   = -0.05;
+    tRightLegX  = -0.05;
+    tLeftKneeX  = 0.10;
+    tRightKneeX = 0.10;
+    tLeftLegZ   = -0.08;
+    tRightLegZ  = 0.08;
+    tHeadY      = 0.0;
+    tRightArmX  = -0.10;
+    tRightArmZ  =  0.08 * handSign;
+    tRightForeX = -0.25;
+    tLeftArmX   = -0.08;
+    tLeftArmZ   = -0.08 * handSign;
+    tLeftForeX  = -0.20;
+    tBatX       =  0.15;
+    tBatZ       =  0.0;
   }
 
   // Apply stance & running orientation (Arrow keys ONLY move batsman)
-  const moveDir = (window.MATCH.userIsBatting && window.gameState === window.STATES.BOWL_READY)
+  const moveDirX = (window.MATCH.userIsBatting && window.gameState === window.STATES.BOWL_READY)
     ? (window.keys.arrowLeft ? -1 : window.keys.arrowRight ? 1 : 0)
     : 0;
-  const isMoving = isPlaying && Math.abs(moveDir) > 0.05 && window.runningState === 'idle';
+  const moveDirZ = (window.MATCH.userIsBatting && window.gameState === window.STATES.BOWL_READY)
+    ? (window.keys.arrowUp ? -1 : window.keys.arrowDown ? 1 : 0)
+    : 0;
+  const isMoving = isPlaying && (Math.abs(moveDirX) > 0.05 || Math.abs(moveDirZ) > 0.05) && window.runningState === 'idle';
 
   if (window.runningState !== 'idle') {
     // Running between wickets: face run direction with full knee-drive sprint
@@ -1040,22 +1094,32 @@ function updateBatsmanAnimation(dt) {
     tRightKneeX = Math.max(0, Math.sin(walkCycle)) * 0.72;
     tLeftArmX   = -Math.sin(walkCycle + Math.PI) * 0.55;
     tRightArmX  =  Math.sin(walkCycle) * 0.55;
-    tTorsoX     = 0.22;
+    tLeftForeX  = -0.65;
+    tRightForeX = -0.65;
+    tLeftForeZ  = 0.0;
+    tRightForeZ = 0.0;
+    tTorsoX     = 0.18;
     tTorsoY     = 0.58 + Math.abs(Math.sin(walkCycle)) * 0.05;
     tHeadY      = 0;
     tBatX       = -0.5;
   } else {
-    // Maintain authentic side-on cricket stance orientation
-    const guardRotY = handSign * (Math.PI / 2);
-    window.batsmanMesh.rotation.y = THREE.MathUtils.lerp(window.batsmanMesh.rotation.y, guardRotY, 0.18);
+    // Maintain authentic side-on cricket stance orientation while playing
+    if (isReadyToBat || window.swingPhase > 0) {
+      const guardRotY = handSign * (Math.PI / 2);
+      window.batsmanMesh.rotation.y = THREE.MathUtils.lerp(window.batsmanMesh.rotation.y, guardRotY, 0.18);
+    }
 
     if (isMoving && window.swingPhase === 0) {
-      const walkCycle = t * 13;
-      tLeftLegX   = -0.32 + Math.sin(walkCycle) * 0.35;
-      tRightLegX  = -0.32 + Math.sin(walkCycle + Math.PI) * 0.35;
-      tLeftKneeX  =  0.54 + Math.max(0, Math.sin(walkCycle + Math.PI)) * 0.32;
-      tRightKneeX =  0.54 + Math.max(0, Math.sin(walkCycle)) * 0.32;
-      tTorsoY     =  0.54 + Math.abs(Math.sin(walkCycle)) * 0.02;
+      // Proper visible walking stride when repositioning in the crease with Arrow keys
+      const walkCycle = t * 11;
+      tLeftLegX   = -0.18 + Math.sin(walkCycle) * 0.45;
+      tRightLegX  = -0.18 + Math.sin(walkCycle + Math.PI) * 0.45;
+      tLeftKneeX  =  0.30 + Math.max(0, Math.sin(walkCycle + Math.PI)) * 0.50;
+      tRightKneeX =  0.30 + Math.max(0, Math.sin(walkCycle)) * 0.50;
+      tLeftLegZ   = -0.14 - Math.abs(Math.sin(walkCycle)) * 0.06;
+      tRightLegZ  =  0.14 + Math.abs(Math.sin(walkCycle)) * 0.06;
+      tTorsoY     =  0.56 + Math.abs(Math.sin(walkCycle)) * 0.03;
+      tTorsoRotZ  =  Math.sin(walkCycle) * 0.03;
     }
   }
 

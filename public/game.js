@@ -650,6 +650,7 @@ function setupNextDelivery() {
   runningState   = 'idle';
   runProgress    = 0;
   bowlerReleased = false;
+  window.stanceZOffset = 0;
 
   // Snap batsman and non-striker back to crease positions
   if (typeof window.snapBatsmenToCreases === 'function') {
@@ -719,8 +720,8 @@ function setupNextDelivery() {
       deliveryType = delivery.name;
       deliverySpeedKmh = Math.round(delivery.speed * 3.6);
 
-      ui.revealText.innerText = 'INCOMING...';
-      ui.revealPanel.classList.add('visible');
+      // Keep AI delivery reveal panel hidden on routine balls (no unnecessary popup every ball)
+      if (ui.revealPanel) ui.revealPanel.classList.remove('visible');
       
       const overIndex = Math.floor(MATCH.balls / 6);
       const activeBowler = window.getOpponentBowlerForOver ? window.getOpponentBowlerForOver(overIndex, oppTeam) : (oppTeam.bowler || "A. VECTOR (AI)");
@@ -731,11 +732,10 @@ function setupNextDelivery() {
         if (ui.bowlerName) ui.bowlerName.innerText = activeBowler;
       }
       ui.bowlerSpeed.innerHTML = `-- <span>km/h</span>`;
-      ui.revealPill.style.display = 'none';
+      if (ui.revealPill) ui.revealPill.style.display = 'none';
 
-      // Trigger run-up after 1.5s banner duration, checking that no feedback card is still showing
+      // Trigger run-up after any shot/feedback card clears (in Nets, respect auto-bowl toggle)
       const startTimer = () => {
-        // Do not fire during entrance cutscene — wait until it ends
         if (window.entranceCutsceneActive || window.wicketCutsceneActive) {
           setTimeout(startTimer, 500);
           return;
@@ -746,15 +746,14 @@ function setupNextDelivery() {
         
         if (shotCardVisible || feedbackVisible || broadcastVisible) {
           setTimeout(startTimer, 500);
-        } else {
-          ui.revealPanel.classList.remove('visible');
-          if (gameState === STATES.BOWL_READY && matchMode === MODES.SOLO && MATCH.userIsBatting) {
+        } else if (!window.isNetsMode || window.netsAutoBowl) {
+          if (gameState === STATES.BOWL_READY && matchMode === MODES.SOLO && MATCH.userIsBatting && bowlerAnimState === BOWLER_ANIM_STATES.IDLE) {
             bowlerAnimState = BOWLER_ANIM_STATES.RUNUP;
             bowlerAnimTime = 0;
           }
         }
       };
-      setTimeout(startTimer, 1000);
+      setTimeout(startTimer, 650);
 
 
 
@@ -1871,6 +1870,7 @@ window.loadBowlerStats = function(newBowlerName) {
 
 // ── NETS PRACTICE MODE (Biomechanics & Rig Testbed) ────────────────
 window.isNetsMode = false;
+window.netsAutoBowl = true;
 window.netsDeliveryType = 'fast';
 
 window.exitNetsPractice = function() {
@@ -2135,7 +2135,7 @@ if (isPlaying) {
       bowlerAnimState === BOWLER_ANIM_STATES.RUNUP ||
       bowlerAnimState === BOWLER_ANIM_STATES.LOADUP
     );
-    if (isBowlerPreRelease && bowlerMesh && !window.entranceCutsceneActive && !window.wicketCutsceneActive) {
+    if (isBowlerPreRelease && bowlerMesh && !bowlerMesh.parts?.isRealisticRig && !window.entranceCutsceneActive && !window.wicketCutsceneActive) {
       const bPos = bowlerMesh.position;
       let handX = bPos.x - 0.1; // slightly inside (bowling arm side)
       let handY = 0.88;          // relaxed hand height
@@ -2401,9 +2401,12 @@ if (isPlaying) {
       if (gameState === STATES.BOWL_READY) {
         // Move batsman strictly via Arrow Keys or gamepad D-pad (separated from WASD shot selection)
         const moveDir = (keys.arrowLeft ? -1 : keys.arrowRight ? 1 : 0);
+        const moveZ = (keys.arrowUp ? -1 : keys.arrowDown ? 1 : 0);
         stanceX = THREE.MathUtils.clamp(stanceX + moveDir * STANCE_SPEED, -1.2, 1.2);
+        window.stanceZOffset = THREE.MathUtils.clamp((window.stanceZOffset || 0) + moveZ * STANCE_SPEED, -0.55, 0.35);
       }
     } else {
+      window.stanceZOffset = 0;
       // AI is batting: smoothly reposition batsman to line up with the delivery target
       if (MATCH.aiTargetStanceX !== undefined) {
         const step = 2.0 * dt;
@@ -2417,7 +2420,7 @@ if (isPlaying) {
     // Smoothly step batsman inside game
     batsmanMesh.position.x = THREE.MathUtils.lerp(batsmanMesh.position.x, stanceX, 10 * dt);
     if (window.swingPhase === 0 && window.runningState === 'idle') {
-      batsmanMesh.position.z = THREE.MathUtils.lerp(batsmanMesh.position.z, BATSMAN_CREASE_Z, 10 * dt);
+      batsmanMesh.position.z = THREE.MathUtils.lerp(batsmanMesh.position.z, BATSMAN_CREASE_Z + (window.stanceZOffset || 0), 10 * dt);
     }
     let targetRotY = Math.PI / 2; // Sideways guard stance
     if (runningState === 'called') {
