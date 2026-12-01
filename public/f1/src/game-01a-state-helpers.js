@@ -3527,6 +3527,8 @@
   window.f1SetSelectedTeamIndex = (val) => { selectedTeamIndex = val; };
   window.f1GetKeys = () => keys;
   window.f1SetPlayerKart = (val) => { playerKart = val; };
+  window.f1SetCurrentSessionIndex = (val) => { currentSessionIndex = val; };
+  window.f1SetMaxLaps = (val) => { maxLaps = val; };
 
   // ── WIRELESS PHONE CONTROLLER MODAL LOGIC ──
   window.openF1ControllerModal = function() {

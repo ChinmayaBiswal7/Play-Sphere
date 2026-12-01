@@ -57,7 +57,7 @@
           }
         });
         document.getElementById('grandPrixSetupScreen').style.display = 'none';
-        launchF1Race(window.weekendConfig.selectedTrackId, window.weekendConfig.selectedTeamId, window.weekendConfig.selectedDriverId);
+        launchF1Race(window.weekendConfig.selectedTrackId, window.weekendConfig.selectedTeamId, window.weekendConfig.selectedDriverId, window.weekendConfig.raceLaps);
       }
     };
 
@@ -82,16 +82,25 @@
     bindPvPSocketListeners();
   }
 
-  function launchF1Race(trackId, teamId, driverId) {
-    console.log(`[F1 PvP] Launching Race. Track: ${trackId}, Team: ${teamId}, Driver: ${driverId}`);
+  let f1SyncInterval = null;
+
+  function launchF1Race(trackId, teamId, driverId, raceLaps) {
+    console.log(`[F1 PvP] Launching Race. Track: ${trackId}, Team: ${teamId}, Driver: ${driverId}, Laps: ${raceLaps}`);
 
     // Lock in configurations
     window.f1SetActiveTrack(trackId);
     window.f1SetSelectedTeamIndex(teamId);
+    if (typeof window.f1SetCurrentSessionIndex === 'function') {
+      window.f1SetCurrentSessionIndex(2); // Main Grand Prix Race
+    }
+    if (typeof window.f1SetMaxLaps === 'function' && raceLaps) {
+      window.f1SetMaxLaps(raceLaps);
+    }
     if (window.weekendConfig) {
       window.weekendConfig.selectedTrackId = trackId;
       window.weekendConfig.selectedTeamId = teamId;
       window.weekendConfig.selectedDriverId = driverId;
+      if (raceLaps) window.weekendConfig.raceLaps = raceLaps;
     }
 
     // Set race session directly
@@ -104,9 +113,10 @@
 
   function startF1PvPUpdates() {
     const socket = window.socket;
+    if (f1SyncInterval) clearInterval(f1SyncInterval);
 
-    // Periodically broadcast local kart position to the opponent
-    setInterval(() => {
+    // Broadcast local kart state to the opponent at 20 Hz
+    f1SyncInterval = setInterval(() => {
       const player = window.f1GetPlayerKart ? window.f1GetPlayerKart() : null;
       const state = window.f1GetGameState ? window.f1GetGameState() : null;
       if (player && player.mesh && state === 'RACING') {
@@ -117,34 +127,57 @@
             pos: { x: player.mesh.position.x, y: player.mesh.position.y, z: player.mesh.position.z },
             rotY: player.mesh.rotation.y,
             offset: player.currentOffset || 0,
-            speed: player.speed || 0
+            sideOffset: player.sideOffset || 0,
+            speed: player.speed || 0,
+            completedLaps: player.completedLaps || 0,
+            finished: !!player.finished
           }
         });
       }
-    }, 80);
+    }, 50);
   }
 
   function bindPvPSocketListeners() {
     const socket = window.socket;
     if (!socket) return;
 
+    socket.off('ps-game-message');
+    socket.off('ps-game-opponent-left');
+
+    socket.on('ps-game-opponent-left', () => {
+      if (typeof window.speakEngineerRadio === 'function') {
+        window.speakEngineerRadio("Your online rival has disconnected from the race.", 90);
+      }
+    });
+
     socket.on('ps-game-message', ({ event, data }) => {
       switch (event) {
         case 'f1-start-race':
           document.getElementById('grandPrixSetupScreen').style.display = 'none';
-          launchF1Race(data.trackId, data.hostTeamId, data.hostDriverId);
+          launchF1Race(data.trackId, data.hostTeamId, data.hostDriverId, data.raceLaps);
           break;
 
         case 'f1-pos-sync':
           const racers = window.f1GetRacers ? window.f1GetRacers() : null;
           if (racers && racers[1]) {
             const remoteCar = racers[1];
-            if (remoteCar.mesh) {
-              remoteCar.mesh.position.set(data.pos.x, data.pos.y, data.pos.z);
+            if (remoteCar.mesh && data.pos) {
+              const dx = data.pos.x - remoteCar.mesh.position.x;
+              const dz = data.pos.z - remoteCar.mesh.position.z;
+              if (dx * dx + dz * dz > 400) {
+                remoteCar.mesh.position.set(data.pos.x, data.pos.y, data.pos.z);
+              } else {
+                remoteCar.mesh.position.x += dx * 0.45;
+                remoteCar.mesh.position.y += (data.pos.y - remoteCar.mesh.position.y) * 0.45;
+                remoteCar.mesh.position.z += dz * 0.45;
+              }
               remoteCar.mesh.rotation.y = data.rotY;
             }
             remoteCar.currentOffset = data.offset;
+            if (data.sideOffset !== undefined) remoteCar.sideOffset = data.sideOffset;
             remoteCar.speed = data.speed;
+            if (data.completedLaps !== undefined) remoteCar.completedLaps = data.completedLaps;
+            if (data.finished !== undefined) remoteCar.finished = data.finished;
           }
           break;
       }

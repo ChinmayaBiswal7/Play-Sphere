@@ -28,10 +28,17 @@
   let originalUpdateMatchupScreenUI = null;
 
   // ── Core PvP Initializer ────────────────────────────────────────────────────
-  window.cricketPvPInit = function (matchData) {
+  window.cricketPvPInit = function (matchData, explicitIsHost) {
     window.matchMode = window.MODES.PVP;
     window.roomCode = matchData.roomCode;
-    window.cricketPvPRole = (window.socket.id === matchData.host.socketId) ? 'host' : 'guest';
+    const storedRole = sessionStorage.getItem('ps_match_role');
+    if (typeof explicitIsHost === 'boolean') {
+      window.cricketPvPRole = explicitIsHost ? 'host' : 'guest';
+    } else if (storedRole === 'host' || storedRole === 'guest') {
+      window.cricketPvPRole = storedRole;
+    } else {
+      window.cricketPvPRole = (window.socket && matchData.host && window.socket.id === matchData.host.socketId) ? 'host' : 'guest';
+    }
 
     console.log(`[PvP] Client initialized. Role: ${window.cricketPvPRole}, Room: ${matchData.roomCode}`);
 
@@ -565,6 +572,9 @@
     originalCancelRun();
   };
 
+  let pvpBallOutcomeApplied = false;
+  let pvpBallFallbackTimer = null;
+
   const originalProcessBallResult = window.processBallResult;
   window.processBallResult = function() {
     if (window.matchMode === window.MODES.PVP) {
@@ -581,7 +591,19 @@
             balls: window.MATCH.balls
           }
         });
+        originalProcessBallResult();
+      } else {
+        // Bowler waits for authoritative outcome from batter to avoid double-counting runs/balls
+        pvpBallOutcomeApplied = false;
+        if (pvpBallFallbackTimer) clearTimeout(pvpBallFallbackTimer);
+        pvpBallFallbackTimer = setTimeout(() => {
+          if (!pvpBallOutcomeApplied) {
+            pvpBallOutcomeApplied = true;
+            originalProcessBallResult();
+          }
+        }, 1800);
       }
+      return;
     }
     originalProcessBallResult();
   };
@@ -592,6 +614,13 @@
     if (!socket) return;
 
     socket.off('ps-game-message');
+    socket.off('ps-game-opponent-left');
+
+    socket.on('ps-game-opponent-left', () => {
+      if (window.matchMode === window.MODES.PVP) {
+        showStatusHint("Opponent disconnected from the match.");
+      }
+    });
 
     socket.on('ps-game-message', ({ event, data }) => {
       console.log(`[PvP Sync] Received event: ${event}`, data);
@@ -672,7 +701,12 @@
           break;
 
         case 'cricket-ball-outcome':
-          if (!window.MATCH.userIsBatting) {
+          if (!window.MATCH.userIsBatting && !pvpBallOutcomeApplied) {
+            pvpBallOutcomeApplied = true;
+            if (pvpBallFallbackTimer) {
+              clearTimeout(pvpBallFallbackTimer);
+              pvpBallFallbackTimer = null;
+            }
             window.MATCH.runsThisBall = data.runs;
             window.MATCH.isOutThisBall = data.out;
             window.MATCH.outType = data.outType;

@@ -54,6 +54,14 @@
   }
 
   function bindNetworkEvents() {
+    window.socket.off('ps-game-message');
+    window.socket.off('ps-game-opponent-left');
+
+    window.socket.on('ps-game-opponent-left', () => {
+      const btn = document.getElementById('btn-rematch');
+      if (btn) btn.innerText = 'OPPONENT DISCONNECTED';
+    });
+
     window.socket.on('ps-game-message', ({ event, data }) => {
       switch (event) {
         case 'tennis-input':

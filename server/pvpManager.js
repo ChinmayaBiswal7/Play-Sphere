@@ -156,6 +156,13 @@ function registerSocket(socket, io, onlineUsers) {
   // Clean up on disconnect
   socket.on('disconnect', () => {
     dequeueSocket(socket.id);
+    // Notify active PvP game room if opponent disconnected
+    if (socket.roomCode) {
+      socket.to(socket.roomCode).emit('ps-game-opponent-left', {
+        roomCode: socket.roomCode,
+        game: socket.activeGame || null
+      });
+    }
     // Cancel any pending challenges involving this socket
     for (const [id, ch] of Object.entries(pendingChallenges)) {
       if (ch.fromSocketId === socket.id || ch.toSocketId === socket.id) {

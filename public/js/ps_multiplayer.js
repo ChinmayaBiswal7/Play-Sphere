@@ -452,7 +452,12 @@
   function launchMatch(matchData) {
     const { roomCode, game, host } = matchData;
     const socket = getSocket();
-    const isHost = socket && (host.socketId === socket.id);
+    const isHost = !!(socket && host && host.socketId === socket.id) || (sessionStorage.getItem('ps_match_role') === 'host');
+    const role = isHost ? 'host' : 'guest';
+
+    // Persist match metadata & role for game PvP modules
+    sessionStorage.setItem('ps_active_match', JSON.stringify(matchData));
+    sessionStorage.setItem('ps_match_role', role);
 
     // Show match found overlay
     const mfEl = document.getElementById('ps-mp-match-found');
@@ -464,11 +469,15 @@
 
     // Game-specific join
     setTimeout(() => {
-      if (game === 'fps') {
+      if (game === 'cricket' && typeof window.cricketPvPInit === 'function') {
+        if (window.ui && window.ui.mainMenu) {
+          window.ui.mainMenu.classList.add('hidden');
+        }
+        window.cricketPvPInit(matchData, isHost);
+      } else if (game === 'fps') {
         const mp = window.FPSGameLoop && window.FPSGameLoop.multiplayer;
         if (mp) {
           if (isHost) {
-            // Host already created, server sends room code — just open lobby
             mp.roomCode = roomCode;
             mp.isMultiplayer = true;
             mp.updateLobbyUI && mp.updateLobbyUI();
@@ -476,13 +485,18 @@
             mp.joinRoom(roomCode, window.FPSState && window.FPSState.selectedAgentId || 'agni',
               getProfile() && getProfile().username || 'Player');
           }
+        } else if (!window.location.search.includes(`room=${roomCode}`)) {
+          window.location.href = `${window.location.pathname}?room=${encodeURIComponent(roomCode)}&mode=pvp#${role}`;
+          return;
         }
-      } else {
-        // For other games: emit a game-specific join event
-        // The game's own multiplayer layer (or future sync layer) handles this
-        if (socket) {
-          socket.emit('ps-game-join', { roomCode, game, isHost });
+      } else if (['f1', 'tennis', 'wwe', 'football'].includes(game)) {
+        // Reload/navigate iframe with ?room=CODE&mode=pvp#role if not already on that room URL
+        if (!window.location.search.includes(`room=${roomCode}`)) {
+          window.location.href = `${window.location.pathname}?room=${encodeURIComponent(roomCode)}&mode=pvp#${role}`;
+          return;
         }
+      } else if (socket) {
+        socket.emit('ps-game-join', { roomCode, game, isHost });
       }
 
       // Auto close match found after 4s
@@ -702,11 +716,13 @@
       if (activeMatchStr) {
         const matchData = JSON.parse(activeMatchStr);
         if (matchData.game === CURRENT_GAME) {
-          sessionStorage.removeItem('ps_active_match');
-          // Delay briefly to allow the game logic scripts to fully load/register first
-          setTimeout(() => {
-            launchMatch(matchData);
-          }, 1000);
+          // Keep ps_active_match in sessionStorage when already in a ?room= PvP URL so game modules (F1/Cricket) can read opponent names
+          if (!window.location.search.includes('room=')) {
+            sessionStorage.removeItem('ps_active_match');
+            setTimeout(() => {
+              launchMatch(matchData);
+            }, 1000);
+          }
         }
       }
     } catch(e) {

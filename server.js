@@ -347,6 +347,9 @@ io.on('connection', (socket) => {
 
   // ── REMATCH FOOTBALL MULTIPLAYER LISTENERS ──
   socket.on('rematch-pvp-create-room', ({ format = '1v1', username = 'Player' }) => {
+    if (socket.footballRoomCode) {
+      socket.leave(socket.footballRoomCode);
+    }
     const code = 'FOOT-' + generateRoomCode();
     footballRooms[code] = {
       code,
@@ -378,12 +381,21 @@ io.on('connection', (socket) => {
       return;
     }
 
+    if (room.players.some(p => p.socketId === socket.id)) {
+      socket.emit('rematch-pvp-room-joined', { roomCode: upperCode, format: room.format, players: room.players });
+      return;
+    }
+
     const maxCapacityMap = { '1v1': 2, '2v2': 4, '3v3': 6, '5v5': 10 };
     const maxPlayers = maxCapacityMap[room.format] || 2;
 
     if (room.players.length >= maxPlayers) {
       socket.emit('rematch-pvp-error', `Room is full for ${room.format} format.`);
       return;
+    }
+
+    if (socket.footballRoomCode && socket.footballRoomCode !== upperCode) {
+      socket.leave(socket.footballRoomCode);
     }
 
     const team = room.players.length % 2 === 0 ? 'red' : 'blue';
@@ -402,7 +414,12 @@ io.on('connection', (socket) => {
   });
 
   socket.on('rematch-pvp-find-match', ({ format = '1v1', username = 'Player' }) => {
-    const queue = footballQueues[format] || [];
+    if (!footballQueues[format]) footballQueues[format] = [];
+    // Deduplicate: remove any existing entry for this socket across all football queues
+    Object.keys(footballQueues).forEach(fmt => {
+      footballQueues[fmt] = footballQueues[fmt].filter(item => item.socketId !== socket.id);
+    });
+    const queue = footballQueues[format];
     queue.push({ socketId: socket.id, username, socket });
 
     const requiredMap = { '1v1': 2, '2v2': 4, '3v3': 6, '5v5': 10 };
@@ -583,7 +600,6 @@ io.on('connection', (socket) => {
           state: room.state
         });
       });
-      return;
     }
 
     if (socket.roomCode && socket.roomCode.startsWith('FPS-')) {

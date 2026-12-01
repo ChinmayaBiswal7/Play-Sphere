@@ -203,20 +203,7 @@
     if (window.socket) {
       window.socket.emit('ps-challenge-respond', { challengeId, accepted });
     }
-
-    if (accepted) {
-      // Navigate to game if not already there
-      const route = GAME_ROUTES[game];
-      if (route) {
-        // If there's an iframe for the game in the dashboard, load it
-        const iframe = document.getElementById('game-session-iframe');
-        if (iframe) {
-          iframe.src = route;
-        } else {
-          window.open(route, '_blank');
-        }
-      }
-    }
+    // Wait for server's 'ps-match-start' event to launch the game with roomCode & role
   }
 
   // ── Socket binding ───────────────────────────────────────────────────────────
@@ -237,9 +224,13 @@
 
     const startMatchHandler = (matchData, isMatchmaking = false) => {
       console.log('[PvP] Match start triggered:', matchData);
-      
-      // Save match details to sessionStorage so iframe multi-player script knows it's an active PvP match immediately on load
+
+      const isHost = !!(window.socket && matchData.host && window.socket.id === matchData.host.socketId);
+      const role = isHost ? 'host' : 'guest';
+
+      // Save match details & role to sessionStorage so iframe multi-player scripts know immediately on load
       sessionStorage.setItem('ps_active_match', JSON.stringify(matchData));
+      sessionStorage.setItem('ps_match_role', role);
       sessionStorage.setItem('ps_pvp_submode', isMatchmaking ? 'quick_match' : 'friend_challenge');
 
       // Direct transition if Cricket is already active in parent window
@@ -248,7 +239,7 @@
         if (window.ui && window.ui.mainMenu) {
           window.ui.mainMenu.classList.add('hidden');
         }
-        window.cricketPvPInit(matchData);
+        window.cricketPvPInit(matchData, isHost);
         return;
       }
 
@@ -266,7 +257,7 @@
             iframe.style.cssText = "position: fixed; inset: 0; width: 100vw; height: 100vh; border: none; z-index: 999999; background: #000;";
             document.body.appendChild(iframe);
           }
-          iframe.src = route + '?room=' + matchData.roomCode;
+          iframe.src = `${route}?room=${encodeURIComponent(matchData.roomCode)}&mode=pvp#${role}`;
           iframe.style.display = 'block';
         }
       }

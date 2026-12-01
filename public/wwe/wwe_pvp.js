@@ -74,6 +74,14 @@
     const isHost = (window.cricketPvPRole === 'host');
     const mySlot = isHost ? 'PLAYER_1' : 'PLAYER_2';
 
+    socket.off('ps-game-message');
+    socket.off('ps-game-opponent-left');
+
+    socket.on('ps-game-opponent-left', () => {
+      const p2Badge = document.getElementById('p2-select-badge');
+      if (p2Badge) p2Badge.innerText = 'OPPONENT DISCONNECTED';
+    });
+
     socket.on('ps-game-message', ({ event, data }) => {
       switch (event) {
         case 'wwe-input':

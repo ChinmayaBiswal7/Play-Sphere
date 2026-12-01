@@ -240,17 +240,19 @@
         return;
       }
       const code = roomCode || window.roomCode || sessionStorage.getItem('activeRoomCode') || localStorage.getItem('play_sphere_room') || '';
+      const roleVal = sessionStorage.getItem('ps_match_role');
+      const pvpSuffix = roomCode ? `&mode=pvp${roleVal ? '#' + roleVal : ''}` : '';
       const urls = {
         blockzone:    `/blockzone/index.html`,
-        football:     `/football/index.html?room=${code}`,
-        rematch:      `/rematch/index.html?game=rematch&room=${code}`,
-        lagori:       `/rematch/index.html?game=lagori&room=${code}`,
-        gullycricket: `/rematch/index.html?game=gullycricket&room=${code}`,
-        f1:           `/f1/index.html?room=${code}`,
-        tennis:       `/tennis/index.html?room=${code}`,
-        wwe:          `/wwe/index.html?room=${code}`,
-        fps:          `/fps/index.html?room=${code}`,
-        kurukshetra:  `/kurukshetra/index.html?room=${code}`
+        football:     `/football/index.html?room=${code}${pvpSuffix}`,
+        rematch:      `/rematch/index.html?game=rematch&room=${code}${pvpSuffix}`,
+        lagori:       `/rematch/index.html?game=lagori&room=${code}${pvpSuffix}`,
+        gullycricket: `/rematch/index.html?game=gullycricket&room=${code}${pvpSuffix}`,
+        f1:           `/f1/index.html?room=${code}${pvpSuffix}`,
+        tennis:       `/tennis/index.html?room=${code}${pvpSuffix}`,
+        wwe:          `/wwe/index.html?room=${code}${pvpSuffix}`,
+        fps:          `/fps/index.html?room=${code}${pvpSuffix}`,
+        kurukshetra:  `/kurukshetra/index.html?room=${code}${pvpSuffix}`
       };
       const url = urls[gameId];
       if (!url) { if (overlay) overlay.classList.remove('active'); return; }
