@@ -1,8 +1,8 @@
 import { CricketAudio } from './useCricketAudio.js?v=57';
 import './js/globals.js?v=57';
 import './js/state.js?v=57';
-import './js/models.js?v=58';
-import './js/fielders.js?v=57';
+import './js/models.js?v=60';
+import './js/fielders.js?v=58';
 import './js/ui.js?v=57';
 import './js/profile.js?v=57';
 
@@ -1869,8 +1869,114 @@ window.loadBowlerStats = function(newBowlerName) {
 };
 
 
+// ── NETS PRACTICE MODE (Biomechanics & Rig Testbed) ────────────────
+window.isNetsMode = false;
+window.netsDeliveryType = 'fast';
+
+window.exitNetsPractice = function() {
+  window.isNetsMode = false;
+  if (window.netsCageGroup && window.scene) {
+    window.scene.remove(window.netsCageGroup);
+    window.netsCageGroup = null;
+  }
+  const hud = document.getElementById('nets-practice-hud');
+  if (hud) hud.remove();
+  if (typeof window.returnToMainMenu === 'function') {
+    window.returnToMainMenu();
+  }
+};
+
+window.startNetsPractice = function() {
+  window.isNetsMode = true;
+  window.matchMode = window.MODES.SOLO;
+  window.MATCH.userIsBatting = true;
+  window.MATCH.userTeam = window.MATCH.userTeam || 'IND';
+  window.MATCH.oppTeam = window.MATCH.oppTeam || 'AUS';
+  window.MATCH.oversLimit = 99;
+  window.prematchLineupSelected = true;
+  window.tossCutsceneActive = false;
+  window.entranceCutsceneActive = false;
+
+  if (window.ui && window.ui.mainMenu) window.ui.mainMenu.classList.add('hidden');
+  if (window.ui && window.ui.hud) window.ui.hud.classList.remove('hidden');
+
+  if (typeof window.createStadium === 'function') window.createStadium('default');
+  if (typeof window.createPlayers === 'function') window.createPlayers();
+  if (typeof window.createNetsCage === 'function') window.createNetsCage();
+
+  // Hide non-striker & fielders in Nets so focus is 100% on batsman + bowler biomechanics
+  if (window.nonStrikerMesh) window.nonStrikerMesh.visible = false;
+  if (window.fielders) window.fielders.forEach(f => { if (f.mesh) f.mesh.visible = false; });
+
+  window.setGameState(window.STATES.BOWL_READY);
+  window.bowlerAnimState = window.BOWLER_ANIM_STATES.IDLE;
+  window.bowlerReleased = false;
+  window.swingPhase = 0;
+  window.hasSwungThisBall = false;
+  if (typeof window.resetBall === 'function') window.resetBall();
+
+  // Build floating Nets Practice HUD
+  let hud = document.getElementById('nets-practice-hud');
+  if (hud) hud.remove();
+  hud = document.createElement('div');
+  hud.id = 'nets-practice-hud';
+  hud.style.cssText = 'position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:250;display:flex;align-items:center;gap:10px;background:rgba(15,23,42,0.92);border:1.5px solid #10b981;border-radius:12px;padding:10px 16px;font-family:Orbitron,sans-serif;color:#fff;box-shadow:0 8px 30px rgba(0,0,0,0.6);';
+  hud.innerHTML = `
+    <span style="color:#34d399;font-weight:900;font-size:12px;letter-spacing:1px;">NETS LAB</span>
+    <span style="color:#94a3b8;font-size:11px;">Arrows: Move | WASD: Aim Shot | Space: Swing</span>
+    <select id="nets-del-select" style="background:#1e293b;color:#fff;border:1px solid #475569;border-radius:6px;padding:4px 8px;font-size:11px;">
+      <option value="fast">Fast Pace</option>
+      <option value="spin">Off Spin</option>
+      <option value="yorker">Yorker</option>
+      <option value="bouncer">Bouncer</option>
+    </select>
+    <button id="nets-cam-btn" style="background:#0284c7;color:#fff;border:none;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer;">Cam: Broadcast</button>
+    <button id="nets-bowl-btn" style="background:#10b981;color:#052e16;border:none;border-radius:6px;padding:5px 12px;font-size:11px;font-weight:900;cursor:pointer;">Bowl Next</button>
+    <button id="nets-exit-btn" style="background:#ef4444;color:#fff;border:none;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer;">Exit Nets</button>
+  `;
+  document.body.appendChild(hud);
+
+  const delSel = document.getElementById('nets-del-select');
+  if (delSel) delSel.onchange = (e) => {
+    window.netsDeliveryType = e.target.value;
+    window.MATCH.bowlerName = (e.target.value === 'spin') ? 'K. YADAV' : 'J. BUMRAH';
+  };
+  const bowlBtn = document.getElementById('nets-bowl-btn');
+  if (bowlBtn) bowlBtn.onclick = () => {
+    if (window.gameState === window.STATES.BOWL_READY && window.bowlerAnimState === window.BOWLER_ANIM_STATES.IDLE) {
+      window.bowlerAnimState = window.BOWLER_ANIM_STATES.RUNUP;
+      window.bowlerAnimTime = 0;
+    }
+  };
+  const camBtn = document.getElementById('nets-cam-btn');
+  const camModes = ['broadcast', 'batsman', 'bowler'];
+  let camIdx = 0;
+  if (camBtn) camBtn.onclick = () => {
+    camIdx = (camIdx + 1) % camModes.length;
+    window.activeCameraMode = camModes[camIdx];
+    camBtn.innerText = 'Cam: ' + camModes[camIdx].toUpperCase();
+  };
+  const exitBtn = document.getElementById('nets-exit-btn');
+  if (exitBtn) exitBtn.onclick = () => window.exitNetsPractice();
+
+  // Trigger first delivery automatically after 1s
+  setTimeout(() => {
+    if (window.isNetsMode && window.gameState === window.STATES.BOWL_READY && window.bowlerAnimState === window.BOWLER_ANIM_STATES.IDLE) {
+      window.bowlerAnimState = window.BOWLER_ANIM_STATES.RUNUP;
+      window.bowlerAnimTime = 0;
+    }
+  }, 900);
+};
+
 // ── UPDATE BROADCAST HUD ────────────────────────────────────────
 function restartMatch() {
+  window.isNetsMode = false;
+  if (window.netsCageGroup && window.scene) {
+    window.scene.remove(window.netsCageGroup);
+    window.netsCageGroup = null;
+  }
+  const netsHud = document.getElementById('nets-practice-hud');
+  if (netsHud) netsHud.remove();
   if (window.cleanupMatchTrophy) window.cleanupMatchTrophy();
   
   // Hide all user bowling overlay screens
@@ -2293,8 +2399,8 @@ if (isPlaying) {
   } else if (isPlaying && !window.entranceCutsceneActive && !window.wicketCutsceneActive && !window.drsActive) {
     if (MATCH.userIsBatting) {
       if (gameState === STATES.BOWL_READY) {
-        // Move batsman strictly via D-pad or keyboard arrow/AD keys (prevent joystick movement conflicts)
-        const moveDir = (keys.arrowLeft ? -1 : keys.arrowRight ? 1 : 0) || (keys.a ? -1 : keys.d ? 1 : 0);
+        // Move batsman strictly via Arrow Keys or gamepad D-pad (separated from WASD shot selection)
+        const moveDir = (keys.arrowLeft ? -1 : keys.arrowRight ? 1 : 0);
         stanceX = THREE.MathUtils.clamp(stanceX + moveDir * STANCE_SPEED, -1.2, 1.2);
       }
     } else {
@@ -2334,29 +2440,18 @@ if (isPlaying) {
   // Phase 1 advances itself in updateBatsmanAnimation above
   // No extra swingProgress variable needed anymore
 
-  // 4b. Pre-delivery shot aim (arrow keys or gamepad sticks for 360-degree aiming)
+  // 4b. Pre-delivery & in-flight shot aim (strictly WASD or gamepad sticks — Arrow keys are reserved for batsman movement)
   if (MATCH.userIsBatting && (gameState === STATES.BOWL_READY || gameState === STATES.BALL_IN_FLIGHT)) {
     let dx = 0;
     let dz = 0;
     let hasInput = false;
 
-    if (gameState === STATES.BOWL_READY) {
-      if (keys.arrowLeft || keys.arrowRight || keys.arrowUp || keys.arrowDown || keys.a || keys.d || keys.w || keys.s) {
-        if (keys.arrowLeft || keys.a) dx = -1;
-        if (keys.arrowRight || keys.d) dx = 1;
-        if (keys.arrowUp || keys.w) dz = -1; // Up is forward (-Z)
-        if (keys.arrowDown || keys.s) dz = 1;  // Down is backward (+Z)
-        hasInput = true;
-      }
-    } else {
-      // During ball flight, WASD are strictly shot modifiers. Only arrow keys can aim.
-      if (keys.arrowLeft || keys.arrowRight || keys.arrowUp || keys.arrowDown) {
-        if (keys.arrowLeft) dx = -1;
-        if (keys.arrowRight) dx = 1;
-        if (keys.arrowUp) dz = -1;
-        if (keys.arrowDown) dz = 1;
-        hasInput = true;
-      }
+    if (keys.a || keys.d || keys.w || keys.s) {
+      if (keys.a) dx = -1;
+      if (keys.d) dx = 1;
+      if (keys.w) dz = -1; // W = straight / front-foot
+      if (keys.s) dz = 1;  // S = fine / back-foot
+      hasInput = true;
     }
 
     if (!hasInput) {

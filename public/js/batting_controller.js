@@ -21,11 +21,11 @@ function triggerBatSwing() {
     }
     window.currentShotModifier = '';
   } else {
-    // Resolve keys and controller buttons for modifiers
-    let isAdvance = (window.keys.w || window.controllerInput.btnR3);
-    let isGrounded = (window.keys.a || window.controllerInput.btnL1);
-    let isUnorthodox = (window.keys.d || window.controllerInput.btnR1);
-    let isPrecision = (window.keys.space || window.controllerInput.btnSquare);
+    // Resolve controller buttons for modifiers (WASD is strictly shot direction, Arrow keys are movement)
+    let isAdvance = (window.controllerInput.btnR3);
+    let isGrounded = (window.controllerInput.btnL1);
+    let isUnorthodox = (window.controllerInput.btnR1);
+    let isPrecision = (window.controllerInput.btnSquare);
 
     window.currentShotModifier = '';
     if (isAdvance) {
@@ -176,8 +176,8 @@ function checkTiming() {
 
   // Compute Footwork and Shot Choice for the Shot Rating Card (Big Ant Cricket 24 Style)
   const targetZ = (window.MATCH && typeof window.MATCH.bowlingTargetZ === 'number') ? window.MATCH.bowlingTargetZ : -2.5;
-  const isFrontFoot = !!(window.controllerInput.frontFoot || window.keys.w || window.keys.arrowUp || window.currentShotModifier === 'ADVANCE');
-  const isBackFoot = !!(window.controllerInput.backFoot || window.keys.s || window.keys.arrowDown);
+  const isFrontFoot = !!(window.controllerInput.frontFoot || window.keys.w || window.currentShotModifier === 'ADVANCE');
+  const isBackFoot = !!(window.controllerInput.backFoot || window.keys.s);
   const footDiff = Math.abs(ballX - (window.stanceX || 0));
 
   let footwork = 'IDEAL';

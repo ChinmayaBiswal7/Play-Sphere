@@ -63,6 +63,7 @@ function exitToMainMenu() {
 function setupMenuListeners() {
   const menuItems = [
     { id: 'menu-opt-solo',     detailId: 'detail-solo' },
+    { id: 'menu-opt-nets',     detailId: 'detail-nets' },
     { id: 'menu-opt-pvp',      detailId: 'detail-pvp' },
     { id: 'menu-opt-help',     detailId: 'detail-controls' },
     { id: 'menu-opt-settings', detailId: 'detail-settings' }
@@ -109,11 +110,21 @@ function setupMenuListeners() {
   }
 
   document.getElementById('menu-btn-solo').onclick = () => {
+    window.isNetsMode = false;
     window.ui.mainMenu.classList.add('hidden');
     document.getElementById('matchup-screen').classList.remove('hidden');
     if (typeof window.randomizeConditions === 'function') window.randomizeConditions();
     if (typeof window.updateMatchupScreenUI === 'function') window.updateMatchupScreenUI();
   };
+
+  const menuBtnNets = document.getElementById('menu-btn-nets');
+  if (menuBtnNets) {
+    menuBtnNets.onclick = () => {
+      if (typeof window.startNetsPractice === 'function') {
+        window.startNetsPractice();
+      }
+    };
+  }
 
   // Open the Dashboard Friends modal to challenge a friend online
   const pvpFriendBtn = document.getElementById('menu-btn-pvp-friend');

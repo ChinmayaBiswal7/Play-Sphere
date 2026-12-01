@@ -53,16 +53,42 @@ function animateFielderIdle(f, dt) {
   }
   const p = f.mesh.parts;
   if (!p) return;
-  p.torso.rotation.set(0.24, 0, 0);
-  p.torso.position.y = 0.52;
-  p.leftArm.rotation.set(0.38, 0, 0.08);
-  p.rightArm.rotation.set(0.38, 0, -0.08);
-  p.leftForearm.rotation.set(-0.55, 0, 0);
-  p.rightForearm.rotation.set(-0.55, 0, 0);
-  p.leftLeg.rotation.set(-0.38, 0, 0);
-  p.rightLeg.rotation.set(-0.38, 0, 0);
-  if (p.leftLowerLeg) p.leftLowerLeg.rotation.x = 0.62;
-  if (p.rightLowerLeg) p.rightLowerLeg.rotation.x = 0.62;
+  // Give each fielder a unique phase offset so they don't move in identical lockstep
+  if (f._idlePhase === undefined) f._idlePhase = (f.mesh.id % 17) * 0.65;
+  const now = (window.clock ? window.clock.getElapsedTime() : 0) + f._idlePhase;
+  const isReady = (window.gameState === window.STATES.BOWL_READY || window.gameState === window.STATES.BALL_IN_FLIGHT);
+  const breathe = Math.sin(now * (isReady ? 3.2 : 1.8)) * 0.018;
+  const sway = Math.sin(now * 1.4) * 0.04;
+
+  if (isReady) {
+    // Athletic walking-in / ready crouch: knees bent, hands cupped, slight weight shift
+    p.torso.rotation.set(0.26 + breathe, sway, 0);
+    p.torso.position.y = 0.51 - breathe * 0.5;
+    p.leftArm.rotation.set(0.42 + sway * 0.5, 0, 0.10);
+    p.rightArm.rotation.set(0.42 - sway * 0.5, 0, -0.10);
+    p.leftForearm.rotation.set(-0.62, 0, 0);
+    p.rightForearm.rotation.set(-0.62, 0, 0);
+    p.leftLeg.rotation.set(-0.40, 0, -0.06);
+    p.rightLeg.rotation.set(-0.40, 0, 0.06);
+    if (p.leftLowerLeg) p.leftLowerLeg.rotation.x = 0.66;
+    if (p.rightLowerLeg) p.rightLowerLeg.rotation.x = 0.66;
+  } else {
+    // Relaxed between-balls stance: upright with subtle weight shift
+    p.torso.rotation.set(0.06 + breathe, sway * 1.2, 0);
+    p.torso.position.y = 0.59;
+    p.leftArm.rotation.set(0.14 + sway, 0, 0.08);
+    p.rightArm.rotation.set(0.14 - sway, 0, -0.08);
+    p.leftForearm.rotation.set(-0.28, 0, 0);
+    p.rightForearm.rotation.set(-0.28, 0, 0);
+    p.leftLeg.rotation.set(-0.12, 0, -0.04);
+    p.rightLeg.rotation.set(-0.12, 0, 0.04);
+    if (p.leftLowerLeg) p.leftLowerLeg.rotation.x = 0.20;
+    if (p.rightLowerLeg) p.rightLowerLeg.rotation.x = 0.20;
+  }
+  if (p.head) {
+    p.head.rotation.y = sway * 1.5;
+    p.head.rotation.x = isReady ? -0.10 : 0.0;
+  }
 }
 
 function animateFielderRun(f, dt) {

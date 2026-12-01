@@ -301,78 +301,83 @@ function updateBowlerAnimation(dt) {
   const parts = window.bowlerMesh ? window.bowlerMesh.parts : null;
   if (!parts) return;
 
-  const leftLeg = parts.leftLeg;
-  const rightLeg = parts.rightLeg;
-  const leftLowerLeg = parts.leftLowerLeg;
+  const leftLeg       = parts.leftLeg;
+  const rightLeg      = parts.rightLeg;
+  const leftLowerLeg  = parts.leftLowerLeg;
   const rightLowerLeg = parts.rightLowerLeg;
-  const leftArm = parts.leftArm;
-  const rightArm = parts.rightArm;
-  const leftForearm = parts.leftForearm;
-  const rightForearm = parts.rightForearm;
-  const torso = parts.torso;
+  const leftArm       = parts.leftArm;
+  const rightArm      = parts.rightArm;
+  const leftForearm   = parts.leftForearm;
+  const rightForearm  = parts.rightForearm;
+  const torso         = parts.torso;
+  const head          = parts.head;
 
-  let targetLeftLegX = 0;
-  let targetRightLegX = 0;
-  let targetLeftLowerLegX = 0;
-  let targetRightLowerLegX = 0;
-  let targetLeftArmX = 0.2;
-  let targetLeftArmZ = -0.1;
-  let targetRightArmX = 0.2;
-  let targetRightArmZ = 0.1;
-  let targetLeftForearmX = -0.2;
-  let targetRightForearmX = -0.2;
-  let targetTorsoX = 0;
-  let targetTorsoY = 0.6; 
-  let targetTorsoZ = (window.gameState === window.STATES.BOWL_READY) ? -38.0 : -22.0;
+  const bowlerName = window.MATCH ? (window.MATCH.bowlerName || '') : '';
+  const isSpinner = typeof window.isBowlerSpinner === 'function' ? window.isBowlerSpinner(bowlerName) : false;
+  // Subtle per-bowler action variation (high-arm vs slightly slingy)
+  const nameHash = bowlerName.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  const slingBias = ((nameHash % 5) - 2) * 0.07; // -0.14 to +0.14 rad
 
-  if (window.matchMode === window.MODES.SOLO && !window.MATCH.userIsBatting) {
-    if (window.bowlerAnimState === window.BOWLER_ANIM_STATES.IDLE) {
-      targetTorsoY = 0.6;
-      targetLeftArmX = 0.15;
-      targetRightArmX = 0.15;
-      targetTorsoZ = (window.gameState === window.STATES.BOWL_READY) ? -38.0 : -22.0;
+  const startZ = isSpinner ? -27.2 : -38.0;
+  const releaseZ = -22.5;
+  const runDistance = releaseZ - startZ;
+  const timeNow = window.clock ? window.clock.getElapsedTime() : 0;
+
+  let targetLeftLegX = -0.14;
+  let targetRightLegX = -0.14;
+  let targetLeftLowerLegX = 0.24;
+  let targetRightLowerLegX = 0.24;
+  let targetLeftArmX = 0.22;
+  let targetLeftArmZ = -0.12;
+  let targetRightArmX = 0.22;
+  let targetRightArmZ = 0.12;
+  let targetLeftForearmX = -0.35;
+  let targetRightForearmX = -0.35;
+  let targetTorsoX = 0.06;
+  let targetTorsoY = 0.58;
+  let targetTorsoRotY = 0.0;
+  let targetTorsoRotZ = 0.0;
+  let targetHeadX = 0.0;
+  let targetHeadY = 0.0;
+  let targetTorsoZ = (window.gameState === window.STATES.BOWL_READY) ? startZ : -22.0;
+
+  const isUserBowlingSolo = (window.matchMode === window.MODES.SOLO && !window.MATCH.userIsBatting);
+
+  if (window.bowlerAnimState === window.BOWLER_ANIM_STATES.IDLE) {
+    // Athletic ready stance at top of mark: knees flexed, ball in front, subtle breathing
+    const breathe = Math.sin(timeNow * 2.2) * 0.012;
+    targetTorsoY = 0.58 - breathe * 0.4;
+    targetTorsoX = 0.08 + breathe;
+    targetLeftLegX = -0.16;
+    targetRightLegX = -0.16;
+    targetLeftLowerLegX = 0.28;
+    targetRightLowerLegX = 0.28;
+    targetLeftArmX = -0.25;
+    targetRightArmX = -0.25;
+    targetLeftForearmX = -0.75;
+    targetRightForearmX = -0.75;
+    targetTorsoZ = (window.gameState === window.STATES.BOWL_READY) ? startZ : -22.0;
+  }
+  else if (window.bowlerAnimState === window.BOWLER_ANIM_STATES.RUNUP) {
+    window.bowlerAnimTime += dt;
+    let runDuration = 1.4;
+    if (isSpinner) {
+      runDuration = isUserBowlingSolo ? 1.35 : (window.matchMode === window.MODES.SOLO ? 1.05 : 0.95);
+    } else {
+      runDuration = isUserBowlingSolo ? 2.5 : (window.matchMode === window.MODES.SOLO ? 1.85 : 1.35);
     }
-    else if (window.bowlerAnimState === window.BOWLER_ANIM_STATES.RUNUP) {
-      window.bowlerAnimTime += dt;
-      const runDuration = (window.matchMode === window.MODES.SOLO && !window.MATCH.userIsBatting) ? 2.5 : 1.8;
-      const runProgress = Math.min(1, window.bowlerAnimTime / runDuration);
-      
+    const runProgress = Math.min(1, window.bowlerAnimTime / runDuration);
+
+    if (isUserBowlingSolo) {
       if (!window.MATCH.bowlerReleasePressed) {
-        const sweepVal = (window.matchMode === window.MODES.SOLO && !window.MATCH.userIsBatting) ? 
-                         (0.5 - 0.5 * Math.cos(window.bowlerAnimTime * (Math.PI / 1.25))) : 
-                         (0.5 + 0.5 * Math.sin(window.bowlerAnimTime * Math.PI * 3.0));
+        const sweepVal = 0.5 - 0.5 * Math.cos(window.bowlerAnimTime * (Math.PI / (runDuration * 0.5)));
         window.MATCH.bowlerRunupProgress = sweepVal;
-        
         const meterIndicator = document.getElementById('bowling-meter-indicator');
         if (meterIndicator) {
           meterIndicator.style.bottom = `${sweepVal * 100}%`;
         }
       }
-      
-      targetTorsoZ = -38.0 + runProgress * 15.2;
-      
-      const cycle = window.bowlerAnimTime * 14;
-      targetLeftLegX = Math.sin(cycle) * 0.7;
-      targetRightLegX = Math.sin(cycle + Math.PI) * 0.7;
-      
-      targetLeftLowerLegX = -Math.max(0, Math.sin(cycle + Math.PI/2)) * 0.6;
-      targetRightLowerLegX = -Math.max(0, Math.sin(cycle - Math.PI/2)) * 0.6;
-      
-      targetLeftArmX = Math.sin(cycle + Math.PI) * 0.6;
-      targetRightArmX = Math.sin(cycle) * 0.6;
-      targetLeftForearmX = -0.4;
-      targetRightForearmX = -0.4;
-      targetTorsoY = 0.6 + Math.abs(Math.sin(cycle * 2)) * 0.05;
-      targetTorsoX = 0.1;
-
-      if (runProgress >= 1.0) {
-        if (window.MATCH.userIsBatting || window.MATCH.bowlerReleasePressed || window.matchMode === window.MODES.PVP) {
-          window.bowlerAnimState = window.BOWLER_ANIM_STATES.LOADUP;
-          window.bowlerAnimTime = 0;
-        } else if (!window.MATCH.bowlerReleasePressed) {
-          if (typeof window.triggerBowlingRelease === 'function') window.triggerBowlingRelease('noball');
-        }
-      } else if (!window.MATCH.bowlerReleasePressed && window.controllerInput.btnR2) {
+      if (!window.MATCH.bowlerReleasePressed && window.controllerInput.btnR2) {
         const sweepVal = window.MATCH.bowlerRunupProgress;
         let timing = 'perfect';
         if (sweepVal < 0.40 || sweepVal >= 0.92) timing = 'poor';
@@ -382,228 +387,181 @@ function updateBowlerAnimation(dt) {
         if (typeof window.triggerBowlingRelease === 'function') window.triggerBowlingRelease(timing);
       }
     }
-    else if (window.bowlerAnimState === window.BOWLER_ANIM_STATES.LOADUP) {
-      window.bowlerAnimTime += dt;
-      const loadDuration = 0.15;
-      const progress = Math.min(1, window.bowlerAnimTime / loadDuration);
-      
-      targetTorsoZ = -22.8;
-      targetLeftLegX = -0.3;
-      targetRightLegX = 0.2;
-      targetLeftLowerLegX = -0.4;
-      targetRightLowerLegX = -0.3;
-      
-      targetLeftArmX = -Math.PI * 0.8;
-      targetLeftArmZ = 0.1;
-      targetLeftForearmX = -0.1;
-      
-      targetRightArmX = Math.PI * 0.4;
-      targetRightArmZ = -0.2;
-      targetRightForearmX = -0.2;
 
-      targetTorsoY = 0.54; 
-      targetTorsoX = -0.15; 
+    targetTorsoZ = startZ + runProgress * runDistance;
 
-      if (progress >= 1.0) {
-        window.bowlerAnimState = window.BOWLER_ANIM_STATES.RELEASE;
-        window.bowlerAnimTime = 0;
-      }
-    }
-    else if (window.bowlerAnimState === window.BOWLER_ANIM_STATES.RELEASE) {
-      window.bowlerAnimTime += dt;
-      const releaseDuration = 0.12;
-      const progress = Math.min(1, window.bowlerAnimTime / releaseDuration);
-      
-      targetTorsoZ = -22.8;
-      targetRightArmX = Math.PI * 0.4 - progress * Math.PI * 2.2; 
-      targetRightArmZ = 0.1;
-      targetRightForearmX = -0.1; 
-      
-      targetLeftArmX = Math.PI * 0.3;
-      targetLeftArmZ = -0.1;
-      targetLeftForearmX = -0.6;
-      
-      targetTorsoX = 0.35;
-      targetTorsoY = 0.56;
+    // Spinners jog rhythmically; fast bowlers accelerate with high knee lift
+    const freq = isSpinner ? 8.5 : (11.5 + runProgress * 4.5);
+    const strideAmp = isSpinner ? 0.48 : (0.62 + runProgress * 0.25);
+    const kneeAmp = isSpinner ? 0.45 : (0.62 + runProgress * 0.22);
+    const cycle = window.bowlerAnimTime * freq;
 
-      if (!window.bowlerReleased && progress >= 0.5) {
-        window.bowlerReleased = true;
-        if (typeof window.bowlBall === 'function') window.bowlBall();
-      }
+    targetLeftLegX  = Math.sin(cycle) * strideAmp;
+    targetRightLegX = Math.sin(cycle + Math.PI) * strideAmp;
+    targetLeftLowerLegX  = Math.max(0, Math.sin(cycle + Math.PI * 0.5)) * kneeAmp;
+    targetRightLowerLegX = Math.max(0, Math.sin(cycle - Math.PI * 0.5)) * kneeAmp;
 
-      if (progress >= 1.0) {
-        window.bowlerAnimState = window.BOWLER_ANIM_STATES.FOLLOWTHROUGH;
-        window.bowlerAnimTime = 0;
-      }
-    }
-    else if (window.bowlerAnimState === window.BOWLER_ANIM_STATES.FOLLOWTHROUGH) {
-      window.bowlerAnimTime += dt;
-      const followDuration = 0.5;
-      const progress = Math.min(1, window.bowlerAnimTime / followDuration);
-      
-      targetTorsoZ = -22.8 + progress * 0.8;
-      targetLeftLegX = 0.3 * (1 - progress);
-      targetRightLegX = -0.4 * (1 - progress);
-      
-      targetRightArmX = -Math.PI * 0.4 + progress * Math.PI * 0.2;
-      targetRightArmZ = -0.3;
-      
-      targetTorsoX = 0.2 * (1 - progress);
-      targetTorsoY = 0.6;
+    // Opposite arm pump; bowling arm stays tucked closer on approach
+    targetLeftArmX  = Math.sin(cycle + Math.PI) * (isSpinner ? 0.45 : 0.72);
+    targetRightArmX = Math.sin(cycle) * (isSpinner ? 0.35 : 0.62);
+    targetLeftForearmX  = -0.65;
+    targetRightForearmX = -0.75;
 
-      if (progress >= 1.0) {
-        window.bowlerAnimState = window.BOWLER_ANIM_STATES.IDLE;
-        window.bowlerAnimTime = 0;
-        const container = document.getElementById('bowling-console-hud');
-        if (container) container.classList.add('hidden');
-      }
-    }
-  } else {
-    if (window.bowlerAnimState === window.BOWLER_ANIM_STATES.IDLE) {
-      targetTorsoY = 0.6;
-      targetLeftArmX = 0.15;
-      targetRightArmX = 0.15;
-      targetTorsoZ = (window.gameState === window.STATES.BOWL_READY) ? -38.0 : -22.0;
-    }
-    else if (window.bowlerAnimState === window.BOWLER_ANIM_STATES.RUNUP) {
-      window.bowlerAnimTime += dt;
-      const runDuration = (window.matchMode === window.MODES.SOLO) ? 1.8 : 1.2;
-      const runProgress = Math.min(1, window.bowlerAnimTime / runDuration);
-      
-      targetTorsoZ = -38.0 + runProgress * 15.2;
-      
-      const cycle = window.bowlerAnimTime * 14;
-      targetLeftLegX = Math.sin(cycle) * 0.7;
-      targetRightLegX = Math.sin(cycle + Math.PI) * 0.7;
-      
-      targetLeftLowerLegX = -Math.max(0, Math.sin(cycle + Math.PI/2)) * 0.6;
-      targetRightLowerLegX = -Math.max(0, Math.sin(cycle - Math.PI/2)) * 0.6;
-      
-      targetLeftArmX = Math.sin(cycle + Math.PI) * 0.6;
-      targetRightArmX = Math.sin(cycle) * 0.6;
-      targetLeftForearmX = -0.4;
-      targetRightForearmX = -0.4;
+    targetTorsoY    = 0.58 + Math.abs(Math.sin(cycle * 2)) * (isSpinner ? 0.035 : 0.065);
+    targetTorsoX    = isSpinner ? 0.10 : (0.14 + runProgress * 0.08);
+    targetTorsoRotY = Math.sin(cycle) * 0.08;
+    targetTorsoRotZ = Math.sin(cycle) * 0.04;
 
-      targetTorsoY = 0.6 + Math.abs(Math.sin(cycle * 2)) * 0.05;
-      targetTorsoX = 0.1;
-
-      if (runProgress >= 1.0) {
+    if (runProgress >= 1.0) {
+      if (!isUserBowlingSolo || window.MATCH.userIsBatting || window.MATCH.bowlerReleasePressed || window.matchMode === window.MODES.PVP) {
         window.bowlerAnimState = window.BOWLER_ANIM_STATES.LOADUP;
         window.bowlerAnimTime = 0;
-      }
-    }
-    else if (window.bowlerAnimState === window.BOWLER_ANIM_STATES.LOADUP) {
-      window.bowlerAnimTime += dt;
-      const loadDuration = 0.15;
-      const progress = Math.min(1, window.bowlerAnimTime / loadDuration);
-      
-      targetTorsoZ = -22.8;
-      
-      targetLeftLegX = -0.3;
-      targetRightLegX = 0.2;
-      targetLeftLowerLegX = -0.4;
-      targetRightLowerLegX = -0.3;
-      
-      targetLeftArmX = -Math.PI * 0.8;
-      targetLeftArmZ = 0.1;
-      targetLeftForearmX = -0.1;
-      
-      targetRightArmX = Math.PI * 0.4;
-      targetRightArmZ = -0.2;
-      targetRightForearmX = -0.2;
-
-      targetTorsoY = 0.54; 
-      targetTorsoX = -0.15; 
-
-      if (progress >= 1.0) {
-        window.bowlerAnimState = window.BOWLER_ANIM_STATES.RELEASE;
-        window.bowlerAnimTime = 0;
-      }
-    }
-    else if (window.bowlerAnimState === window.BOWLER_ANIM_STATES.RELEASE) {
-      window.bowlerAnimTime += dt;
-      const releaseDuration = 0.12;
-      const progress = Math.min(1, window.bowlerAnimTime / releaseDuration);
-      
-      targetTorsoZ = -22.8;
-      
-      targetRightArmX = Math.PI * 0.4 - progress * Math.PI * 2.2; 
-      targetRightArmZ = 0.1;
-      targetRightForearmX = -0.1; 
-      
-      targetLeftArmX = Math.PI * 0.3;
-      targetLeftArmZ = -0.1;
-      targetLeftForearmX = -0.6;
-      
-      targetTorsoX = 0.35;
-      targetTorsoY = 0.56;
-
-      if (!window.bowlerReleased && window.ballBody) {
-        const handAngle = targetRightArmX;
-        const handY = (targetTorsoY + 0.525 + Math.cos(handAngle) * 0.6) * 1.4;
-        const handZ = -22.8 - Math.sin(handAngle) * 0.6 * 1.4;
-        window.ballBody.position.set(0.6 + 0.21 * 1.4, handY, handZ);
-        window.ballBody.velocity.set(0, 0, 0);
-      }
-
-      if (progress >= 1.0) {
-        if (!window.bowlerReleased) {
-          window.bowlerReleased = true;
-          if (window.matchMode === window.MODES.SOLO) {
-            if (typeof window.bowlBall === 'function') window.bowlBall();
-          } else {
-            let delType = 'fast';
-            if (window.controllerInput.btnCircle) delType = 'spin';
-            if (window.controllerInput.btnTriangle) delType = 'bouncer';
-            if (window.controllerInput.btnSquare) delType = 'yorker';
-            if (typeof window.bowlBall === 'function') window.bowlBall(window.controllerInput.joystickX, delType);
-          }
-        }
-        window.bowlerAnimState = window.BOWLER_ANIM_STATES.FOLLOWTHROUGH;
-        window.bowlerAnimTime = 0;
-      }
-    }
-    else if (window.bowlerAnimState === window.BOWLER_ANIM_STATES.FOLLOWTHROUGH) {
-      window.bowlerAnimTime += dt;
-      const followDuration = 0.5;
-      const progress = Math.min(1, window.bowlerAnimTime / followDuration);
-      
-      targetTorsoZ = -22.8 + progress * 0.8;
-      
-      targetLeftLegX = 0.3 * (1 - progress);
-      targetRightLegX = -0.4 * (1 - progress);
-      
-      targetRightArmX = -Math.PI * 0.4 + progress * Math.PI * 0.2;
-      targetRightArmZ = -0.3;
-      
-      targetTorsoX = 0.2 * (1 - progress);
-      targetTorsoY = 0.6;
-
-      if (progress >= 1.0) {
-        window.bowlerAnimState = window.BOWLER_ANIM_STATES.IDLE;
-        window.bowlerAnimTime = 0;
+      } else {
+        if (typeof window.triggerBowlingRelease === 'function') window.triggerBowlingRelease('noball');
       }
     }
   }
+  else if (window.bowlerAnimState === window.BOWLER_ANIM_STATES.LOADUP) {
+    // Gather & Coil: bound into side-on delivery stride, front arm reaches high
+    window.bowlerAnimTime += dt;
+    const loadDuration = isSpinner ? 0.24 : 0.28;
+    const p = Math.min(1, window.bowlerAnimTime / loadDuration);
 
-  // Smooth lerps
-  window.bowlerMesh.position.z = THREE.MathUtils.lerp(window.bowlerMesh.position.z, targetTorsoZ, 0.25);
+    targetTorsoZ = releaseZ - 0.15 + p * 0.15;
+    // Back foot (right) plants bent; front leg (left) strides out
+    targetLeftLegX  = THREE.MathUtils.lerp(0.1, -0.45, p);
+    targetRightLegX = THREE.MathUtils.lerp(-0.1, 0.28, p);
+    targetLeftLowerLegX  = THREE.MathUtils.lerp(0.2, 0.55, p);
+    targetRightLowerLegX = THREE.MathUtils.lerp(0.2, 0.42, p);
+
+    // Side-on shoulder coil
+    targetTorsoRotY = THREE.MathUtils.lerp(0.0, -0.58, p);
+    targetTorsoRotZ = THREE.MathUtils.lerp(0.0, -0.14, p);
+    targetTorsoX    = THREE.MathUtils.lerp(0.16, -0.18, p);
+    targetTorsoY    = THREE.MathUtils.lerp(0.58, 0.53, p);
+    targetHeadY     = 0.48 * p; // keep eyes locked on batsman
+
+    // Non-bowling arm points skyward; bowling arm coils back
+    targetLeftArmX  = THREE.MathUtils.lerp(0.0, -Math.PI * 0.85, p);
+    targetLeftArmZ  = 0.14;
+    targetLeftForearmX = -0.12;
+
+    targetRightArmX = THREE.MathUtils.lerp(0.0, Math.PI * 0.48, p);
+    targetRightArmZ = -0.18 + slingBias;
+    targetRightForearmX = -0.25;
+
+    if (p >= 1.0) {
+      window.bowlerAnimState = window.BOWLER_ANIM_STATES.RELEASE;
+      window.bowlerAnimTime = 0;
+    }
+  }
+  else if (window.bowlerAnimState === window.BOWLER_ANIM_STATES.RELEASE) {
+    // Explosive Delivery Whip: front leg braces, torso snaps forward, bowling arm whips over
+    window.bowlerAnimTime += dt;
+    const releaseDuration = isSpinner ? 0.24 : 0.20;
+    const p = Math.min(1, window.bowlerAnimTime / releaseDuration);
+
+    targetTorsoZ = releaseZ + p * 0.35;
+    // Front leg braces hard; back leg drives through
+    targetLeftLegX  = THREE.MathUtils.lerp(-0.45, -0.52, p);
+    targetLeftLowerLegX = THREE.MathUtils.lerp(0.55, 0.14, p);
+    targetRightLegX = THREE.MathUtils.lerp(0.28, 0.48, p);
+    targetRightLowerLegX = THREE.MathUtils.lerp(0.42, 0.35, p);
+
+    // Bowling arm sweeps over the top
+    targetRightArmX = Math.PI * 0.48 - p * Math.PI * 2.15;
+    targetRightArmZ = -0.08 + slingBias;
+    targetRightForearmX = -0.08;
+
+    // Front arm pulls sharply down to hip
+    targetLeftArmX  = THREE.MathUtils.lerp(-Math.PI * 0.85, 0.55, p);
+    targetLeftArmZ  = -0.15;
+    targetLeftForearmX = -0.75;
+
+    // Torso uncoils & snaps forward
+    targetTorsoRotY = THREE.MathUtils.lerp(-0.58, 0.38, p);
+    targetTorsoRotZ = THREE.MathUtils.lerp(-0.14, 0.16, p);
+    targetTorsoX    = THREE.MathUtils.lerp(-0.18, 0.38, p);
+    targetTorsoY    = 0.55;
+    targetHeadY     = THREE.MathUtils.lerp(0.48, -0.30, p);
+
+    // Release ball at top of arc
+    if (!window.bowlerReleased && p >= 0.55) {
+      window.bowlerReleased = true;
+      if (isUserBowlingSolo || window.matchMode === window.MODES.SOLO) {
+        if (typeof window.bowlBall === 'function') window.bowlBall();
+      } else {
+        let delType = 'fast';
+        if (window.controllerInput.btnCircle) delType = 'spin';
+        if (window.controllerInput.btnTriangle) delType = 'bouncer';
+        if (window.controllerInput.btnSquare) delType = 'yorker';
+        if (typeof window.bowlBall === 'function') window.bowlBall(window.controllerInput.joystickX, delType);
+      }
+    }
+
+    if (p >= 1.0) {
+      window.bowlerAnimState = window.BOWLER_ANIM_STATES.FOLLOWTHROUGH;
+      window.bowlerAnimTime = 0;
+    }
+  }
+  else if (window.bowlerAnimState === window.BOWLER_ANIM_STATES.FOLLOWTHROUGH) {
+    // Decelerating follow-through strides & arm across body
+    window.bowlerAnimTime += dt;
+    const followDuration = isSpinner ? 0.55 : 0.68;
+    const p = Math.min(1, window.bowlerAnimTime / followDuration);
+    const stepCycle = p * Math.PI * 2.2;
+
+    targetTorsoZ = releaseZ + 0.35 + p * (isSpinner ? 0.65 : 1.45);
+    targetLeftLegX  = Math.sin(stepCycle) * 0.45 * (1 - p) - 0.14 * p;
+    targetRightLegX = -Math.sin(stepCycle) * 0.45 * (1 - p) - 0.14 * p;
+    targetLeftLowerLegX  = Math.max(0, Math.sin(stepCycle + Math.PI * 0.5)) * 0.45 * (1 - p) + 0.24 * p;
+    targetRightLowerLegX = Math.max(0, Math.sin(stepCycle - Math.PI * 0.5)) * 0.45 * (1 - p) + 0.24 * p;
+
+    targetRightArmX = THREE.MathUtils.lerp(-Math.PI * 0.55, 0.2, p);
+    targetRightArmZ = THREE.MathUtils.lerp(-0.32, 0.12, p);
+    targetLeftArmX  = THREE.MathUtils.lerp(0.55, 0.2, p);
+
+    targetTorsoRotY = 0.38 * (1 - p);
+    targetTorsoRotZ = 0.16 * (1 - p);
+    targetTorsoX    = 0.35 * (1 - p) + 0.08 * p;
+    targetTorsoY    = 0.56 + 0.02 * p;
+
+    if (p >= 1.0) {
+      window.bowlerAnimState = window.BOWLER_ANIM_STATES.IDLE;
+      window.bowlerAnimTime = 0;
+      const container = document.getElementById('bowling-console-hud');
+      if (container) container.classList.add('hidden');
+    }
+  }
+
+  // Smoothly interpolate all bowler joints
+  const bLerp = (window.bowlerAnimState === window.BOWLER_ANIM_STATES.RELEASE) ? 0.45 : 0.25;
+  const bowlerTorsoOffset = (parts.torsoBaseY || 0.6) - 0.6;
+  window.bowlerMesh.position.z = THREE.MathUtils.lerp(window.bowlerMesh.position.z, targetTorsoZ, bLerp);
   window.bowlerMesh.position.y = 0.0;
-  window.bowlerMesh.position.x = 0.6;  
-  torso.rotation.x = THREE.MathUtils.lerp(torso.rotation.x, targetTorsoX, 0.25);
-  torso.position.y = THREE.MathUtils.lerp(torso.position.y, targetTorsoY, 0.25);
-  leftLeg.rotation.x = THREE.MathUtils.lerp(leftLeg.rotation.x, targetLeftLegX, 0.25);
-  rightLeg.rotation.x = THREE.MathUtils.lerp(rightLeg.rotation.x, targetRightLegX, 0.25);
-  leftLowerLeg.rotation.x = THREE.MathUtils.lerp(leftLowerLeg.rotation.x, targetLeftLowerLegX, 0.25);
-  rightLowerLeg.rotation.x = THREE.MathUtils.lerp(rightLowerLeg.rotation.x, targetRightLowerLegX, 0.25);
+  window.bowlerMesh.position.x = 0.6;
+  torso.rotation.x = THREE.MathUtils.lerp(torso.rotation.x, targetTorsoX, bLerp);
+  torso.rotation.y = THREE.MathUtils.lerp(torso.rotation.y, targetTorsoRotY, bLerp);
+  torso.rotation.z = THREE.MathUtils.lerp(torso.rotation.z, targetTorsoRotZ, bLerp);
+  torso.position.y = THREE.MathUtils.lerp(torso.position.y, targetTorsoY + bowlerTorsoOffset, bLerp);
 
-  leftArm.rotation.x = THREE.MathUtils.lerp(leftArm.rotation.x, targetLeftArmX, 0.25);
-  leftArm.rotation.z = THREE.MathUtils.lerp(leftArm.rotation.z, targetLeftArmZ, 0.25);
-  rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, targetRightArmX, 0.25);
-  rightArm.rotation.z = THREE.MathUtils.lerp(rightArm.rotation.z, targetRightArmZ, 0.25);
+  if (head) {
+    head.rotation.x = THREE.MathUtils.lerp(head.rotation.x, targetHeadX, bLerp);
+    head.rotation.y = THREE.MathUtils.lerp(head.rotation.y, targetHeadY, bLerp);
+  }
 
-  leftForearm.rotation.x = THREE.MathUtils.lerp(leftForearm.rotation.x, targetLeftForearmX, 0.25);
-  rightForearm.rotation.x = THREE.MathUtils.lerp(rightForearm.rotation.x, targetRightForearmX, 0.25);
+  leftLeg.rotation.x  = THREE.MathUtils.lerp(leftLeg.rotation.x,  targetLeftLegX,  bLerp);
+  rightLeg.rotation.x = THREE.MathUtils.lerp(rightLeg.rotation.x, targetRightLegX, bLerp);
+  if (leftLowerLeg)  leftLowerLeg.rotation.x  = THREE.MathUtils.lerp(leftLowerLeg.rotation.x,  targetLeftLowerLegX,  bLerp);
+  if (rightLowerLeg) rightLowerLeg.rotation.x = THREE.MathUtils.lerp(rightLowerLeg.rotation.x, targetRightLowerLegX, bLerp);
+
+  leftArm.rotation.x  = THREE.MathUtils.lerp(leftArm.rotation.x,  targetLeftArmX,  bLerp);
+  leftArm.rotation.z  = THREE.MathUtils.lerp(leftArm.rotation.z,  targetLeftArmZ,  bLerp);
+  rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, targetRightArmX, bLerp);
+  rightArm.rotation.z = THREE.MathUtils.lerp(rightArm.rotation.z, targetRightArmZ, bLerp);
+
+  if (leftForearm)  leftForearm.rotation.x  = THREE.MathUtils.lerp(leftForearm.rotation.x,  targetLeftForearmX,  bLerp);
+  if (rightForearm) rightForearm.rotation.x = THREE.MathUtils.lerp(rightForearm.rotation.x, targetRightForearmX, bLerp);
 
   // Animate wrists and ankles dynamically
   const leftHand = parts.leftHand;
@@ -612,30 +570,36 @@ function updateBowlerAnimation(dt) {
   const rightFoot = parts.rightFoot;
 
   if (leftFoot) {
-    const footTarget = leftLeg.rotation.x > 0 ? -0.18 : 0.35 * Math.abs(leftLeg.rotation.x);
-    leftFoot.rotation.x = THREE.MathUtils.lerp(leftFoot.rotation.x, footTarget, 0.2);
+    const footTarget = -leftLeg.rotation.x * 0.35 - (leftLowerLeg ? leftLowerLeg.rotation.x * 0.2 : 0);
+    leftFoot.rotation.x = THREE.MathUtils.lerp(leftFoot.rotation.x, footTarget, 0.22);
   }
   if (rightFoot) {
-    const footTarget = rightLeg.rotation.x > 0 ? -0.18 : 0.35 * Math.abs(rightLeg.rotation.x);
-    rightFoot.rotation.x = THREE.MathUtils.lerp(rightFoot.rotation.x, footTarget, 0.2);
+    const footTarget = -rightLeg.rotation.x * 0.35 - (rightLowerLeg ? rightLowerLeg.rotation.x * 0.2 : 0);
+    rightFoot.rotation.x = THREE.MathUtils.lerp(rightFoot.rotation.x, footTarget, 0.22);
   }
 
-  let targetLeftHandX = -leftArm.rotation.x * 0.35;
-  let targetRightHandX = -rightArm.rotation.x * 0.35;
-
+  const targetLeftHandX = -leftArm.rotation.x * 0.3;
+  let targetRightHandX = -rightArm.rotation.x * 0.3;
   if (window.bowlerAnimState === window.BOWLER_ANIM_STATES.RELEASE) {
-    targetRightHandX = 0.85; // Flick the right release hand wrist forward!
+    targetRightHandX = 0.85; // Wrist snap at ball release
   }
 
   if (leftHand) leftHand.rotation.x = THREE.MathUtils.lerp(leftHand.rotation.x, targetLeftHandX, 0.25);
   if (rightHand) rightHand.rotation.x = THREE.MathUtils.lerp(rightHand.rotation.x, targetRightHandX, 0.25);
 
   if (window.bowlerMesh && !window.bowlerMesh.isFBX && !window.bowlerReleased && window.ballBody) {
-    const handAngle = rightArm.rotation.x;
-    const handY = (torso.position.y + 0.525 + Math.cos(handAngle) * 0.6) * 1.4;
-    const handZ = window.bowlerMesh.position.z - Math.sin(handAngle) * 0.6 * 1.4;
-    const handX = window.bowlerMesh.position.x + 0.21 * 1.4;
-    window.ballBody.position.set(handX, handY, handZ);
+    if (parts.isRealisticRig && rightHand) {
+      window.bowlerMesh.updateMatrixWorld(true);
+      const wp = new THREE.Vector3();
+      rightHand.getWorldPosition(wp);
+      window.ballBody.position.set(wp.x, Math.max(0.2, wp.y), wp.z);
+    } else {
+      const handAngle = rightArm.rotation.x;
+      const handY = (torso.position.y + 0.525 + Math.cos(handAngle) * 0.6) * 1.4;
+      const handZ = window.bowlerMesh.position.z - Math.sin(handAngle) * 0.6 * 1.4;
+      const handX = window.bowlerMesh.position.x + 0.21 * 1.4;
+      window.ballBody.position.set(handX, handY, handZ);
+    }
     window.ballBody.velocity.set(0, 0, 0);
     window.ballBody.angularVelocity.set(0, 0, 0);
   }
@@ -880,167 +844,267 @@ function updateBatsmanAnimation(dt) {
   const parts = window.batsmanMesh ? window.batsmanMesh.parts : null;
   if (!parts) return;
 
-  const leftLeg     = parts.leftLeg;
-  const rightLeg    = parts.rightLeg;
-  const leftArm     = parts.leftArm;
-  const rightArm    = parts.rightArm;
-  const leftForearm = parts.leftForearm;
-  const rightForearm= parts.rightForearm;
-  const leftHand    = parts.leftHand;
-  const rightHand   = parts.rightHand;
-  const leftFoot    = parts.leftFoot;
-  const rightFoot   = parts.rightFoot;
-  const torso       = parts.torso;
-  const bat         = parts.bat;
+  const leftLeg      = parts.leftLeg;
+  const rightLeg     = parts.rightLeg;
+  const leftLowerLeg = parts.leftLowerLeg;
+  const rightLowerLeg= parts.rightLowerLeg;
+  const leftArm      = parts.leftArm;
+  const rightArm     = parts.rightArm;
+  const leftForearm  = parts.leftForearm;
+  const rightForearm = parts.rightForearm;
+  const leftHand     = parts.leftHand;
+  const rightHand    = parts.rightHand;
+  const leftFoot     = parts.leftFoot;
+  const rightFoot    = parts.rightFoot;
+  const torso        = parts.torso;
+  const head         = parts.head;
+  const bat          = parts.bat;
+
+  const handSign = isLeft ? -1 : 1; // +1 right-handed, -1 left-handed
+  const t = window.clock ? window.clock.getElapsedTime() : 0;
+  const isBackFootShot = (style === 'PULL' || (window.controllerInput && window.controllerInput.backFoot));
+
+  // Target joint angles for procedural articulated batsman
+  let tLeftLegX = -0.34, tRightLegX = -0.34;
+  let tLeftLegZ = -0.13, tRightLegZ = 0.13;
+  let tLeftKneeX = 0.56, tRightKneeX = 0.56;
+  let tTorsoX = 0.24, tTorsoY = 0.54, tTorsoRotY = 0.0, tTorsoRotZ = 0.0;
+  let tHeadY = -handSign * (Math.PI / 2.4);
+  let tHeadX = 0.08;
+  let tRightArmX = -0.68, tRightArmZ = -0.18;
+  let tLeftArmX  =  0.32, tLeftArmZ  =  0.22;
+  let tRightForeX = -0.95, tRightForeZ = -0.45;
+  let tLeftForeX  = -0.75, tLeftForeZ  =  0.25;
+  let tBatX = 0.42, tBatY = 0.0, tBatZ = 0.15;
+  let tRightHandX = 0.05, tLeftHandX = 0.05;
 
   if (window.swingPhase === 1) {
-    window.swingT += dt * 6;
-    const progress = Math.min(window.swingT, 1);
-    
-    rightForearm.rotation.z = THREE.MathUtils.lerp(rightForearm.rotation.z, -1.2, progress);
-    rightForearm.rotation.x = THREE.MathUtils.lerp(rightForearm.rotation.x, -0.6, progress);
-    rightArm.rotation.x     = THREE.MathUtils.lerp(rightArm.rotation.x,     -0.8, progress);
-    leftArm.rotation.x      = THREE.MathUtils.lerp(leftArm.rotation.x,      -0.5, progress);
-    
-    torso.rotation.y        = THREE.MathUtils.lerp(torso.rotation.y,        -0.4, progress);
-    torso.rotation.x        = THREE.MathUtils.lerp(torso.rotation.x,         0.15, progress);
-    
-    if (bat) {
-      bat.rotation.x = THREE.MathUtils.lerp(bat.rotation.x, 1.2, progress);
-      bat.rotation.z = THREE.MathUtils.lerp(bat.rotation.z, 0.3, progress);
-    }
-    
-    window.batsmanMesh.position.z = THREE.MathUtils.lerp(window.batsmanMesh.position.z, window.BATSMAN_CREASE_Z + 0.15, progress);
+    // Phase 1: Trigger / Backlift — weight shifts back, bat rises, wrists cock
+    window.swingT += dt * 6.5;
+    const p = Math.min(window.swingT, 1);
 
+    tRightForeZ = THREE.MathUtils.lerp(-0.45, -1.15, p);
+    tRightForeX = THREE.MathUtils.lerp(-0.95, -0.55, p);
+    tLeftForeX  = THREE.MathUtils.lerp(-0.75, -0.45, p);
+    tRightArmX  = THREE.MathUtils.lerp(-0.68, -0.95, p);
+    tLeftArmX   = THREE.MathUtils.lerp(0.32,  -0.45, p);
+
+    tTorsoRotY  = THREE.MathUtils.lerp(0.0, -0.42 * handSign, p);
+    tTorsoX     = THREE.MathUtils.lerp(0.24, 0.18, p);
+    tTorsoY     = THREE.MathUtils.lerp(0.54, 0.55, p);
+
+    // Slight crouch & back-knee load
+    tLeftLegX   = THREE.MathUtils.lerp(-0.34, -0.28, p);
+    tRightLegX  = THREE.MathUtils.lerp(-0.34, -0.44, p);
+    tLeftKneeX  = THREE.MathUtils.lerp(0.56,  0.48, p);
+    tRightKneeX = THREE.MathUtils.lerp(0.56,  0.72, p);
+
+    tBatX = THREE.MathUtils.lerp(0.42, 1.35, p);
+    tBatZ = THREE.MathUtils.lerp(0.15, 0.35 * handSign, p);
+    tRightHandX = -0.45 * p;
+    tLeftHandX  = -0.30 * p;
+
+    window.batsmanMesh.position.z = THREE.MathUtils.lerp(window.batsmanMesh.position.z, window.BATSMAN_CREASE_Z + 0.12, p);
     if (window.swingT >= 1) { window.swingPhase = 2; window.swingT = 0; }
   } else if (window.swingPhase === 2) {
-    window.swingT += dt * 9;
-    const progress = Math.min(window.swingT, 1);
-    
-    rightForearm.rotation.z = THREE.MathUtils.lerp(rightForearm.rotation.z,  1.2, progress);
-    rightForearm.rotation.x = THREE.MathUtils.lerp(rightForearm.rotation.x,  0.3, progress);
-    rightArm.rotation.x     = THREE.MathUtils.lerp(rightArm.rotation.x,      0.5, progress);
-    leftArm.rotation.x      = THREE.MathUtils.lerp(leftArm.rotation.x,       0.6, progress);
-    
-    torso.rotation.y        = THREE.MathUtils.lerp(torso.rotation.y,         0.5, progress);
-    torso.rotation.x        = THREE.MathUtils.lerp(torso.rotation.x,        -0.1, progress);
-    torso.position.y        = THREE.MathUtils.lerp(torso.position.y,         0.52, progress);
-    
-    if (bat) {
-      bat.rotation.x = THREE.MathUtils.lerp(bat.rotation.x, -1.2, progress);
-      bat.rotation.z = THREE.MathUtils.lerp(bat.rotation.z, -0.2, progress);
-    }
-    
-    window.batsmanMesh.position.z = THREE.MathUtils.lerp(window.batsmanMesh.position.z, window.BATSMAN_CREASE_Z - 0.3, progress);
+    // Phase 2: Impact / Shot Execution — differentiated by shot style & footwork
+    window.swingT += dt * 9.5;
+    const p = Math.min(window.swingT, 1);
 
+    if (isBackFootShot) {
+      // Pull / Back-foot punch: weight back, back knee bent, horizontal whip
+      tLeftLegX   = THREE.MathUtils.lerp(-0.28, -0.15, p);
+      tLeftKneeX  = THREE.MathUtils.lerp(0.48,  0.25, p);
+      tRightLegX  = THREE.MathUtils.lerp(-0.44, -0.62, p);
+      tRightKneeX = THREE.MathUtils.lerp(0.72,  0.88, p);
+      tTorsoY     = THREE.MathUtils.lerp(0.55,  0.50, p);
+      tTorsoX     = THREE.MathUtils.lerp(0.18,  0.10, p);
+      tTorsoRotY  = THREE.MathUtils.lerp(-0.42 * handSign, 0.78 * handSign, p);
+      tRightArmX  = THREE.MathUtils.lerp(-0.95, -0.55, p);
+      tLeftArmX   = THREE.MathUtils.lerp(-0.45, -0.45, p);
+      tRightForeZ = THREE.MathUtils.lerp(-1.15,  0.95, p);
+      tBatX       = THREE.MathUtils.lerp(1.35,  -0.65, p);
+      tBatZ       = THREE.MathUtils.lerp(0.35 * handSign, -1.25 * handSign, p);
+      window.batsmanMesh.position.z = THREE.MathUtils.lerp(window.batsmanMesh.position.z, window.BATSMAN_CREASE_Z + 0.16, p);
+    } else if (style === 'DEFENSE') {
+      // Forward defensive press: compact stride, soft hands, dead bat
+      tLeftLegX   = THREE.MathUtils.lerp(-0.28, -0.62, p);
+      tLeftKneeX  = THREE.MathUtils.lerp(0.48,  0.76, p);
+      tRightLegX  = THREE.MathUtils.lerp(-0.44,  0.15, p);
+      tRightKneeX = THREE.MathUtils.lerp(0.72,  0.25, p);
+      tTorsoY     = THREE.MathUtils.lerp(0.55,  0.51, p);
+      tTorsoX     = THREE.MathUtils.lerp(0.18,  0.34, p);
+      tTorsoRotY  = THREE.MathUtils.lerp(-0.42 * handSign, 0.12 * handSign, p);
+      tRightArmX  = THREE.MathUtils.lerp(-0.95, -0.25, p);
+      tLeftArmX   = THREE.MathUtils.lerp(-0.45,  0.35, p);
+      tRightForeZ = THREE.MathUtils.lerp(-1.15,  0.35, p);
+      tBatX       = THREE.MathUtils.lerp(1.35,  0.15, p);
+      tBatZ       = THREE.MathUtils.lerp(0.35 * handSign, -0.05, p);
+      window.batsmanMesh.position.z = THREE.MathUtils.lerp(window.batsmanMesh.position.z, window.BATSMAN_CREASE_Z - 0.22, p);
+    } else if (style === 'POWER') {
+      // Helicopter / Slog: deep crouch, explosive hip rotation, whippy arc
+      tLeftLegX   = THREE.MathUtils.lerp(-0.28, -0.72, p);
+      tLeftKneeX  = THREE.MathUtils.lerp(0.48,  0.86, p);
+      tRightLegX  = THREE.MathUtils.lerp(-0.44,  0.22, p);
+      tRightKneeX = THREE.MathUtils.lerp(0.72,  0.30, p);
+      tTorsoY     = THREE.MathUtils.lerp(0.55,  0.48, p);
+      tTorsoX     = THREE.MathUtils.lerp(0.18,  0.22, p);
+      tTorsoRotY  = THREE.MathUtils.lerp(-0.42 * handSign, 0.95 * handSign, p);
+      tRightArmX  = THREE.MathUtils.lerp(-0.95,  0.75, p);
+      tLeftArmX   = THREE.MathUtils.lerp(-0.45,  0.80, p);
+      tRightForeZ = THREE.MathUtils.lerp(-1.15,  1.35, p);
+      tBatX       = THREE.MathUtils.lerp(1.35, -1.65, p);
+      tBatZ       = THREE.MathUtils.lerp(0.35 * handSign, -0.70 * handSign, p);
+      window.batsmanMesh.position.z = THREE.MathUtils.lerp(window.batsmanMesh.position.z, window.BATSMAN_CREASE_Z - 0.28, p);
+    } else {
+      // Cover Drive / Lofted Drive: classic front-foot stride, head over ball, full face swing
+      const isLoft = (style === 'LOFT');
+      tLeftLegX   = THREE.MathUtils.lerp(-0.28, -0.76, p);
+      tLeftKneeX  = THREE.MathUtils.lerp(0.48,  0.84, p);
+      tRightLegX  = THREE.MathUtils.lerp(-0.44,  0.28, p);
+      tRightKneeX = THREE.MathUtils.lerp(0.72,  0.24, p);
+      tTorsoY     = THREE.MathUtils.lerp(0.55,  0.50, p);
+      tTorsoX     = THREE.MathUtils.lerp(0.18,  isLoft ? 0.16 : 0.30, p);
+      tTorsoRotY  = THREE.MathUtils.lerp(-0.42 * handSign, 0.52 * handSign, p);
+      tRightArmX  = THREE.MathUtils.lerp(-0.95,  isLoft ? 0.72 : 0.48, p);
+      tLeftArmX   = THREE.MathUtils.lerp(-0.45,  isLoft ? 0.85 : 0.62, p);
+      tRightForeZ = THREE.MathUtils.lerp(-1.15,  1.15, p);
+      tRightForeX = THREE.MathUtils.lerp(-0.55,  0.25, p);
+      tBatX       = THREE.MathUtils.lerp(1.35,  isLoft ? -1.55 : -1.20, p);
+      tBatZ       = THREE.MathUtils.lerp(0.35 * handSign, -0.22 * handSign, p);
+      window.batsmanMesh.position.z = THREE.MathUtils.lerp(window.batsmanMesh.position.z, window.BATSMAN_CREASE_Z - 0.34, p);
+    }
+
+    tRightHandX = 0.65 * p;
+    tLeftHandX  = 0.45 * p;
     if (window.swingT >= 1) { window.swingPhase = 3; window.swingT = 0; }
   } else if (window.swingPhase === 3) {
+    // Phase 3: Follow-through — high finish & balanced recovery
     window.swingT += dt * 2.5;
-    const progress = Math.min(window.swingT, 1);
-    
-    rightForearm.rotation.z = THREE.MathUtils.lerp(rightForearm.rotation.z, 0.6, progress);
-    rightForearm.rotation.x = THREE.MathUtils.lerp(rightForearm.rotation.x, 0.1, progress);
-    rightArm.rotation.x     = THREE.MathUtils.lerp(rightArm.rotation.x,     0.2, progress);
-    
-    torso.rotation.y        = THREE.MathUtils.lerp(torso.rotation.y,         0.6, progress);
-    torso.rotation.x        = THREE.MathUtils.lerp(torso.rotation.x,         0.0, progress);
-    torso.position.y        = THREE.MathUtils.lerp(torso.position.y,         0.6, progress);
-    
-    if (bat) {
-      bat.rotation.x = THREE.MathUtils.lerp(bat.rotation.x, 0.8, progress);
-      bat.rotation.z = THREE.MathUtils.lerp(bat.rotation.z, -0.8, progress);
-    }
+    const p = Math.min(window.swingT, 1);
+    const isDef = (style === 'DEFENSE');
+
+    tLeftLegX   = THREE.MathUtils.lerp(isBackFootShot ? -0.15 : -0.70, -0.34, p);
+    tLeftKneeX  = THREE.MathUtils.lerp(isBackFootShot ?  0.25 :  0.80,  0.56, p);
+    tRightLegX  = THREE.MathUtils.lerp(isBackFootShot ? -0.62 :  0.24, -0.34, p);
+    tRightKneeX = THREE.MathUtils.lerp(isBackFootShot ?  0.88 :  0.24,  0.56, p);
+
+    tRightForeZ = THREE.MathUtils.lerp(1.0,  0.55, p);
+    tRightForeX = THREE.MathUtils.lerp(0.2,  0.05, p);
+    tRightArmX  = THREE.MathUtils.lerp(0.45, 0.15, p);
+    tTorsoRotY  = THREE.MathUtils.lerp(0.55 * handSign, 0.35 * handSign, p);
+    tTorsoX     = THREE.MathUtils.lerp(0.25, 0.12, p);
+    tTorsoY     = THREE.MathUtils.lerp(0.50, 0.56, p);
+    tBatX       = THREE.MathUtils.lerp(isDef ? 0.15 : -1.2, isDef ? 0.35 : -1.9, p);
+    tBatZ       = THREE.MathUtils.lerp(-0.2 * handSign, -0.75 * handSign, p);
+    tRightHandX = 0.35 * (1 - p);
+    tLeftHandX  = 0.25 * (1 - p);
 
     if (window.swingT >= 1) { window.swingPhase = 0; window.swingT = 0; }
   } else {
-    let tForearmZ = -0.3;
-    let tForearmX = -0.8;
-    let tRightArmX = -0.6;
-    let tLeftArmX  =  0.4;
-    let tTorsoX    =  0.1;
-    let tTorsoY    =  0.6;
-    let tTorsoRotY =  0.0;
-    let tBatRotX   =  0.4;
-    let tBatRotZ   =  0.15;
+    // Phase 0: Authentic Cricket Batting Guard Stance (side-on, bent knees, bat tap)
+    const tap = (isPlaying && (window.gameState === window.STATES.BOWL_READY || window.gameState === window.STATES.BALL_IN_FLIGHT))
+      ? Math.sin(t * 4.8) * 0.045
+      : Math.sin(t * 2.0) * 0.015;
+    const breathe = Math.sin(t * 2.4) * 0.012;
 
-    if (!isPlaying) {
-      tTorsoY  = 0.6;
-      tBatRotX = 0.4;
-    } else if (window.gameState === window.STATES.BOWL_READY || window.gameState === window.STATES.BALL_IN_FLIGHT) {
-      tForearmZ  = -0.5;
-      tForearmX  = -0.9;
-      tRightArmX = -0.7;
-      tLeftArmX  =  0.3;
-      tTorsoX    =  0.12;
-      tTorsoY    =  0.58;
-      tBatRotX   =  0.4;
-    }
-
-    rightForearm.rotation.z = THREE.MathUtils.lerp(rightForearm.rotation.z, tForearmZ, 0.14);
-    rightForearm.rotation.x = THREE.MathUtils.lerp(rightForearm.rotation.x, tForearmX, 0.14);
-    rightArm.rotation.x     = THREE.MathUtils.lerp(rightArm.rotation.x,     tRightArmX, 0.14);
-    leftArm.rotation.x      = THREE.MathUtils.lerp(leftArm.rotation.x,      tLeftArmX,  0.14);
-    torso.rotation.x        = THREE.MathUtils.lerp(torso.rotation.x,         tTorsoX,   0.14);
-    torso.rotation.y        = THREE.MathUtils.lerp(torso.rotation.y,         tTorsoRotY, 0.14);
-    torso.position.y        = THREE.MathUtils.lerp(torso.position.y,         tTorsoY,   0.14);
-    if (bat) {
-      bat.rotation.x = THREE.MathUtils.lerp(bat.rotation.x, tBatRotX, 0.14);
-      bat.rotation.z = THREE.MathUtils.lerp(bat.rotation.z, tBatRotZ, 0.14);
-    }
+    tLeftLegX   = -0.36;
+    tRightLegX  = -0.36;
+    tLeftKneeX  =  0.60;
+    tRightKneeX =  0.60;
+    tTorsoX     =  0.26 + breathe;
+    tTorsoY     =  0.53 - breathe * 0.5;
+    tTorsoRotY  = -0.06 * handSign;
+    tRightArmX  = -0.72 + tap;
+    tLeftArmX   =  0.34 - tap * 0.5;
+    tRightForeX = -0.92 + tap;
+    tRightForeZ = -0.48;
+    tBatX       =  0.42 + tap * 1.4;
+    tBatZ       =  0.15 * handSign;
   }
 
-  // Shuffle/Walk animations
-  // Arrow keys ONLY move the batsman. Joystick controls shot direction separately.
+  // Apply stance & running orientation (Arrow keys ONLY move batsman)
   const moveDir = (window.MATCH.userIsBatting && window.gameState === window.STATES.BOWL_READY)
-    ? (window.keys.arrowLeft || window.keys.a ? -1 : window.keys.arrowRight || window.keys.d ? 1 : 0)
+    ? (window.keys.arrowLeft ? -1 : window.keys.arrowRight ? 1 : 0)
     : 0;
   const isMoving = isPlaying && Math.abs(moveDir) > 0.05 && window.runningState === 'idle';
-  if (isMoving) {
-    const walkCycle = window.clock.getElapsedTime() * 14;
-    leftLeg.rotation.x  = Math.sin(walkCycle) * 0.48;
-    rightLeg.rotation.x = Math.sin(walkCycle + Math.PI) * 0.48;
-    leftArm.rotation.x  = THREE.MathUtils.lerp(leftArm.rotation.x,  Math.sin(walkCycle + Math.PI) * 0.3, 0.3);
-    rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, Math.sin(walkCycle) * 0.3, 0.3);
-    torso.position.y    = THREE.MathUtils.lerp(torso.position.y, 0.58 + Math.abs(Math.sin(walkCycle)) * 0.02, 0.2);
-  } else if (window.runningState === 'idle') {
-    leftLeg.rotation.x  = THREE.MathUtils.lerp(leftLeg.rotation.x,  0, 0.15);
-    rightLeg.rotation.x = THREE.MathUtils.lerp(rightLeg.rotation.x, 0, 0.15);
+
+  if (window.runningState !== 'idle') {
+    // Running between wickets: face run direction with full knee-drive sprint
+    const runRot = (window.runningState === 'called') ? Math.PI : 0;
+    window.batsmanMesh.rotation.y = THREE.MathUtils.lerp(window.batsmanMesh.rotation.y, runRot, 0.2);
+    const walkCycle = t * 14;
+    tLeftLegX   = Math.sin(walkCycle) * 0.78;
+    tRightLegX  = Math.sin(walkCycle + Math.PI) * 0.78;
+    tLeftKneeX  = Math.max(0, Math.sin(walkCycle + Math.PI)) * 0.72;
+    tRightKneeX = Math.max(0, Math.sin(walkCycle)) * 0.72;
+    tLeftArmX   = -Math.sin(walkCycle + Math.PI) * 0.55;
+    tRightArmX  =  Math.sin(walkCycle) * 0.55;
+    tTorsoX     = 0.22;
+    tTorsoY     = 0.58 + Math.abs(Math.sin(walkCycle)) * 0.05;
+    tHeadY      = 0;
+    tBatX       = -0.5;
   } else {
-    const walkCycle = window.clock.getElapsedTime() * 14;
-    leftLeg.rotation.x  = Math.sin(walkCycle) * 0.7;
-    rightLeg.rotation.x = Math.sin(walkCycle + Math.PI) * 0.7;
-    leftArm.rotation.x  = -Math.sin(walkCycle + Math.PI) * 0.5;
-    rightArm.rotation.x = Math.sin(walkCycle) * 0.5;
-    torso.position.y    = THREE.MathUtils.lerp(torso.position.y, 0.6 + Math.abs(Math.sin(walkCycle)) * 0.05, 0.2);
+    // Maintain authentic side-on cricket stance orientation
+    const guardRotY = handSign * (Math.PI / 2);
+    window.batsmanMesh.rotation.y = THREE.MathUtils.lerp(window.batsmanMesh.rotation.y, guardRotY, 0.18);
+
+    if (isMoving && window.swingPhase === 0) {
+      const walkCycle = t * 13;
+      tLeftLegX   = -0.32 + Math.sin(walkCycle) * 0.35;
+      tRightLegX  = -0.32 + Math.sin(walkCycle + Math.PI) * 0.35;
+      tLeftKneeX  =  0.54 + Math.max(0, Math.sin(walkCycle + Math.PI)) * 0.32;
+      tRightKneeX =  0.54 + Math.max(0, Math.sin(walkCycle)) * 0.32;
+      tTorsoY     =  0.54 + Math.abs(Math.sin(walkCycle)) * 0.02;
+    }
   }
 
-  leftForearm.rotation.x = THREE.MathUtils.lerp(leftForearm.rotation.x,
-    window.swingPhase > 0 ? rightForearm.rotation.x * 0.5 : -0.6, 0.2);
+  // Smoothly interpolate all joints
+  const lerpRate = window.swingPhase === 2 ? 0.38 : 0.18;
+  const batTorsoOffset = (parts.torsoBaseY || 0.6) - 0.6;
+  torso.rotation.x        = THREE.MathUtils.lerp(torso.rotation.x, tTorsoX, lerpRate);
+  torso.rotation.y        = THREE.MathUtils.lerp(torso.rotation.y, tTorsoRotY, lerpRate);
+  torso.rotation.z        = THREE.MathUtils.lerp(torso.rotation.z, tTorsoRotZ, lerpRate);
+  torso.position.y        = THREE.MathUtils.lerp(torso.position.y, tTorsoY + batTorsoOffset, lerpRate);
 
-  // Animate wrists and ankles dynamically based on swing phase and walking/running legs
-  let targetLeftHandX = 0.1;
-  let targetRightHandX = 0.1;
-  
-  if (window.swingPhase === 1) {
-    targetRightHandX = -0.45; // Cock wrists back during backswing
-    targetLeftHandX = -0.3;
-  } else if (window.swingPhase === 2) {
-    targetRightHandX = 0.65;  // Snap wrists forward during shot release
-    targetLeftHandX = 0.45;
-  } else if (window.swingPhase === 3) {
-    targetRightHandX = 0.4;   // Follow-through extension
-    targetLeftHandX = 0.3;
+  leftLeg.rotation.x      = THREE.MathUtils.lerp(leftLeg.rotation.x, tLeftLegX, lerpRate);
+  rightLeg.rotation.x     = THREE.MathUtils.lerp(rightLeg.rotation.x, tRightLegX, lerpRate);
+  leftLeg.rotation.z      = THREE.MathUtils.lerp(leftLeg.rotation.z, tLeftLegZ, lerpRate);
+  rightLeg.rotation.z     = THREE.MathUtils.lerp(rightLeg.rotation.z, tRightLegZ, lerpRate);
+
+  if (leftLowerLeg)  leftLowerLeg.rotation.x  = THREE.MathUtils.lerp(leftLowerLeg.rotation.x,  tLeftKneeX,  lerpRate);
+  if (rightLowerLeg) rightLowerLeg.rotation.x = THREE.MathUtils.lerp(rightLowerLeg.rotation.x, tRightKneeX, lerpRate);
+
+  rightArm.rotation.x     = THREE.MathUtils.lerp(rightArm.rotation.x, tRightArmX, lerpRate);
+  rightArm.rotation.z     = THREE.MathUtils.lerp(rightArm.rotation.z, tRightArmZ, lerpRate);
+  leftArm.rotation.x      = THREE.MathUtils.lerp(leftArm.rotation.x,  tLeftArmX,  lerpRate);
+  leftArm.rotation.z      = THREE.MathUtils.lerp(leftArm.rotation.z,  tLeftArmZ,  lerpRate);
+
+  rightForearm.rotation.x = THREE.MathUtils.lerp(rightForearm.rotation.x, tRightForeX, lerpRate);
+  rightForearm.rotation.z = THREE.MathUtils.lerp(rightForearm.rotation.z, tRightForeZ, lerpRate);
+  leftForearm.rotation.x  = THREE.MathUtils.lerp(leftForearm.rotation.x,  tLeftForeX,  lerpRate);
+  leftForearm.rotation.z  = THREE.MathUtils.lerp(leftForearm.rotation.z,  tLeftForeZ,  lerpRate);
+
+  if (head) {
+    head.rotation.y = THREE.MathUtils.lerp(head.rotation.y, tHeadY, 0.16);
+    head.rotation.x = THREE.MathUtils.lerp(head.rotation.x, tHeadX, 0.16);
   }
 
-  if (leftHand) leftHand.rotation.x = THREE.MathUtils.lerp(leftHand.rotation.x, targetLeftHandX, 0.2);
-  if (rightHand) rightHand.rotation.x = THREE.MathUtils.lerp(rightHand.rotation.x, targetRightHandX, 0.2);
+  if (bat) {
+    bat.rotation.x = THREE.MathUtils.lerp(bat.rotation.x, tBatX, lerpRate);
+    bat.rotation.y = THREE.MathUtils.lerp(bat.rotation.y, tBatY, lerpRate);
+    bat.rotation.z = THREE.MathUtils.lerp(bat.rotation.z, tBatZ, lerpRate);
+  }
+
+  if (leftHand)  leftHand.rotation.x  = THREE.MathUtils.lerp(leftHand.rotation.x,  tLeftHandX,  0.22);
+  if (rightHand) rightHand.rotation.x = THREE.MathUtils.lerp(rightHand.rotation.x, tRightHandX, 0.22);
 
   if (leftFoot) {
-    const footTarget = leftLeg.rotation.x > 0 ? -0.18 : 0.35 * Math.abs(leftLeg.rotation.x);
+    const footTarget = -leftLeg.rotation.x * 0.35 - (leftLowerLeg ? leftLowerLeg.rotation.x * 0.25 : 0);
     leftFoot.rotation.x = THREE.MathUtils.lerp(leftFoot.rotation.x, footTarget, 0.2);
   }
   if (rightFoot) {
-    const footTarget = rightLeg.rotation.x > 0 ? -0.18 : 0.35 * Math.abs(rightLeg.rotation.x);
+    const footTarget = -rightLeg.rotation.x * 0.35 - (rightLowerLeg ? rightLowerLeg.rotation.x * 0.25 : 0);
     rightFoot.rotation.x = THREE.MathUtils.lerp(rightFoot.rotation.x, footTarget, 0.2);
   }
 }
@@ -1077,18 +1141,20 @@ function updateOtherPlayers(dt) {
       }
     } else if (window.keeperMesh.parts) {
       const p = window.keeperMesh.parts;
-      p.torso.position.y = 0.35;
-      p.torso.rotation.x = 0.7;
+      const kBreathe = Math.sin(time * 2.8) * 0.015;
+      p.torso.position.y = 0.35 - kBreathe * 0.5;
+      p.torso.rotation.x = 0.68 + kBreathe;
       
-      p.leftLeg.rotation.x = -1.0;
-      p.rightLeg.rotation.x = -1.0;
-      p.leftLowerLeg.rotation.x = 1.2;
-      p.rightLowerLeg.rotation.x = 1.2;
+      p.leftLeg.rotation.set(-0.98, 0, -0.10);
+      p.rightLeg.rotation.set(-0.98, 0, 0.10);
+      p.leftLowerLeg.rotation.x = 1.22;
+      p.rightLowerLeg.rotation.x = 1.22;
       
-      p.leftArm.rotation.x = 0.6;
-      p.rightArm.rotation.x = 0.6;
-      p.leftForearm.rotation.x = -0.8;
-      p.rightForearm.rotation.x = -0.8;
+      p.leftArm.rotation.x = 0.62 + kBreathe;
+      p.rightArm.rotation.x = 0.62 + kBreathe;
+      p.leftForearm.rotation.x = -0.82;
+      p.rightForearm.rotation.x = -0.82;
+      if (p.head) p.head.rotation.x = -0.35; // Keep eyes up on the ball
       
       // Animate wrists and ankles for procedural keeper
       if (p.leftHand) p.leftHand.rotation.x = -0.3;

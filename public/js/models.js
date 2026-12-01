@@ -1018,7 +1018,7 @@ export function createDetailedPlayer(
     headGroup.add(hairM);
   }
 
-  // Sunglasses/visor strip
+  // Shades
   const shades = new THREE.Mesh(
     new THREE.BoxGeometry(0.12, 0.015, 0.035),
     new THREE.MeshBasicMaterial({ color: '#090d16' })
@@ -1026,6 +1026,7 @@ export function createDetailedPlayer(
   shades.position.set(0, 0.015, 0.07); headGroup.add(shades);
 
   torsoGroup.add(headGroup);
+  playerGroup.parts.head = headGroup;
 
   // ── ARMS (With Elbow and Wrist Joints) ───────────────────────────
   function makeArm(side) { // side = -1 (left) or +1 (right)
@@ -1168,20 +1169,338 @@ export function createDetailedPlayer(
     }
 
     legGroup.add(lowerGroup);
-    return { legGroup, lowerGroup };
+    return { legGroup, lowerGroup, footGroup };
   }
 
-  const { legGroup: leftLegGroup,  lowerGroup: leftLowerLeg  } = makeLeg(-1);
-  const { legGroup: rightLegGroup, lowerGroup: rightLowerLeg } = makeLeg(1);
+  const { legGroup: leftLegGroup,  lowerGroup: leftLowerLeg,  footGroup: leftFootGroup  } = makeLeg(-1);
+  const { legGroup: rightLegGroup, lowerGroup: rightLowerLeg, footGroup: rightFootGroup } = makeLeg(1);
 
   playerGroup.add(leftLegGroup);
   playerGroup.add(rightLegGroup);
-  playerGroup.parts.leftLeg      = leftLegGroup;
-  playerGroup.parts.rightLeg     = rightLegGroup;
+  playerGroup.parts.leftLeg       = leftLegGroup;
+  playerGroup.parts.rightLeg      = rightLegGroup;
   playerGroup.parts.leftLowerLeg  = leftLowerLeg;
   playerGroup.parts.rightLowerLeg = rightLowerLeg;
+  playerGroup.parts.leftFoot      = leftFootGroup;
+  playerGroup.parts.rightFoot     = rightFootGroup;
 
   return playerGroup;
+}
+
+// ── REALISTIC PROPORTIONED HUMAN RIG (1.78m true human proportions, CapsuleGeometry limbs) ──
+export function createRealisticPlayer(
+  isBatsman,
+  primaryColor, secondaryColor, pantColor, helmetCapColor,
+  skinColor = '#d69e70', hairColor = '#1f1b18', padColor = '#f8fafc',
+  hasGloves = false,
+  jerseyNumber = ''
+) {
+  const THREE = window.THREE;
+  const playerGroup = new THREE.Group();
+  playerGroup.parts = { torsoBaseY: 0.96, isRealisticRig: true };
+
+  const skinMat   = new THREE.MeshStandardMaterial({ color: skinColor,      roughness: 0.55 });
+  const jerseyMat = new THREE.MeshStandardMaterial({ color: primaryColor,   roughness: 0.52 });
+  const trimMat   = new THREE.MeshStandardMaterial({ color: secondaryColor, roughness: 0.45 });
+  const pantMat   = new THREE.MeshStandardMaterial({ color: pantColor,      roughness: 0.62 });
+  const shoeMat   = new THREE.MeshStandardMaterial({ color: '#f8fafc',      roughness: 0.35 });
+  const soleMat   = new THREE.MeshStandardMaterial({ color: '#0f172a',      roughness: 0.85 });
+  const gloveMat  = new THREE.MeshStandardMaterial({ color: '#f8fafc',      roughness: 0.45 });
+  const padMat    = new THREE.MeshStandardMaterial({ color: padColor,       roughness: 0.45 });
+  const helmetMat = new THREE.MeshStandardMaterial({ color: helmetCapColor, roughness: 0.35, metalness: 0.15 });
+  const strapMat  = new THREE.MeshStandardMaterial({ color: '#1e293b',      roughness: 0.8 });
+  const hairMat   = new THREE.MeshStandardMaterial({ color: hairColor,      roughness: 0.85 });
+  const woodMat   = new THREE.MeshStandardMaterial({ color: '#e2b16b',      roughness: 0.55 });
+  const gripMat   = new THREE.MeshStandardMaterial({ color: '#dc2626',      roughness: 0.6 });
+
+  function sh(m) { m.castShadow = true; m.receiveShadow = true; }
+
+  // 1. Pelvis / Hip Bridge (at true hip height y = 0.92m)
+  const pelvisMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.135, 0.14, 14), pantMat);
+  pelvisMesh.scale.set(1.05, 1.0, 0.72);
+  pelvisMesh.position.set(0, 0.92, 0);
+  sh(pelvisMesh);
+  playerGroup.add(pelvisMesh);
+
+  // 2. Torso Group (pivots at lower waist y = 0.96m, extends upward 0.52m)
+  const torsoGroup = new THREE.Group();
+  torsoGroup.position.set(0, 0.96, 0);
+
+  // Lower waist / abdomen
+  const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.135, 0.20, 14), jerseyMat);
+  waist.scale.set(1.05, 1.0, 0.72);
+  waist.position.set(0, 0.10, 0);
+  sh(waist); torsoGroup.add(waist);
+
+  // Athletic Ribcage / Chest
+  const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.145, 0.26, 14), jerseyMat);
+  chest.scale.set(1.08, 1.0, 0.72);
+  chest.position.set(0, 0.31, 0);
+  sh(chest); torsoGroup.add(chest);
+
+  // Collar & Trim
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.082, 0.05, 12), trimMat);
+  collar.position.set(0, 0.45, 0);
+  sh(collar); torsoGroup.add(collar);
+
+  // Neck
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.055, 0.10, 12), skinMat);
+  neck.position.set(0, 0.50, 0);
+  sh(neck); torsoGroup.add(neck);
+
+  // Jersey Number on Back
+  if (jerseyNumber) {
+    const numTexture = createNumberTexture(jerseyNumber, secondaryColor);
+    const numMat = new THREE.MeshBasicMaterial({ map: numTexture, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const numMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.15), numMat);
+    numMesh.position.set(0, 0.29, -0.135);
+    numMesh.rotation.y = Math.PI;
+    torsoGroup.add(numMesh);
+  }
+
+  playerGroup.parts.torso = torsoGroup;
+
+  // 3. Head Group (pivots at top of neck y = 0.56m above waist)
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.56, 0);
+
+  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.105, 18, 18), skinMat);
+  cranium.scale.set(0.92, 1.08, 0.98);
+  cranium.position.y = 0.07;
+  sh(cranium); headGroup.add(cranium);
+
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.032, 0.025), skinMat);
+  nose.position.set(0, 0.065, 0.10);
+  headGroup.add(nose);
+
+  if (isBatsman) {
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.115, 18, 18), helmetMat);
+    dome.scale.set(0.96, 1.04, 1.02);
+    dome.position.set(0, 0.085, -0.005);
+    sh(dome); headGroup.add(dome);
+
+    const peak = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.014, 0.08), helmetMat);
+    peak.position.set(0, 0.095, 0.095);
+    peak.rotation.x = 0.15;
+    sh(peak); headGroup.add(peak);
+
+    const grillMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.2, metalness: 0.85 });
+    for (let b = -1; b <= 1; b++) {
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.11, 8), grillMat);
+      bar.rotation.z = Math.PI / 2;
+      bar.position.set(0, 0.045 + b * 0.022, 0.098 - Math.abs(b) * 0.008);
+      headGroup.add(bar);
+    }
+  } else {
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.107, 16, 16), hairMat);
+    hair.position.set(0, 0.095, -0.012);
+    sh(hair); headGroup.add(hair);
+
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 16, 0, Math.PI * 2, 0, Math.PI * 0.55), helmetMat);
+    cap.position.set(0, 0.09, -0.005);
+    sh(cap); headGroup.add(cap);
+
+    const peak = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.01, 0.075), helmetMat);
+    peak.position.set(0, 0.09, 0.10);
+    peak.rotation.x = 0.12;
+    sh(peak); headGroup.add(peak);
+  }
+
+  torsoGroup.add(headGroup);
+  playerGroup.parts.head = headGroup;
+
+  // 4. Arms (CapsuleGeometry limbs, proper shoulder/elbow/wrist pivots)
+  function makeRealisticArm(side) {
+    const armGroup = new THREE.Group();
+    armGroup.position.set(side * 0.21, 0.41, 0);
+
+    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.062, 12, 12), jerseyMat);
+    sh(shoulder); armGroup.add(shoulder);
+
+    // Sleeve + Upper Arm (0.27m)
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.050, 0.14, 10), jerseyMat);
+    sleeve.position.y = -0.07; sh(sleeve); armGroup.add(sleeve);
+
+    const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.044, 0.14, 6, 10), skinMat);
+    upperArm.position.y = -0.17; sh(upperArm); armGroup.add(upperArm);
+
+    const foreGroup = new THREE.Group();
+    foreGroup.position.set(0, -0.27, 0);
+
+    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 10), skinMat);
+    sh(elbow); foreGroup.add(elbow);
+
+    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.038, 0.16, 6, 10), skinMat);
+    forearm.position.y = -0.12; sh(forearm); foreGroup.add(forearm);
+
+    const handGroup = new THREE.Group();
+    handGroup.position.set(0, -0.23, 0);
+
+    const handMat = (isBatsman || hasGloves) ? gloveMat : skinMat;
+    const wrist = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 10), handMat);
+    sh(wrist); handGroup.add(wrist);
+
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.085, 0.036), handMat);
+    palm.position.y = -0.045; sh(palm); handGroup.add(palm);
+
+    if (isBatsman && side === 1) {
+      const batPivot = new THREE.Group();
+      batPivot.position.set(0, -0.05, 0.035);
+
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.28, 10), gripMat);
+      handle.position.y = -0.14; sh(handle); batPivot.add(handle);
+
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.56, 0.038), woodMat);
+      blade.position.y = -0.56; sh(blade); batPivot.add(blade);
+
+      const sticker = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.07, 0.28),
+        new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.25 })
+      );
+      sticker.position.set(0, -0.54, 0.02); batPivot.add(sticker);
+
+      batPivot.rotation.set(0.4, 0, 0.15);
+      handGroup.add(batPivot);
+      playerGroup.parts.bat = batPivot;
+      playerGroup.parts.batBlade = blade;
+    }
+
+    foreGroup.add(handGroup);
+    armGroup.add(foreGroup);
+    return { armGroup, foreGroup, handGroup };
+  }
+
+  const { armGroup: lArm, foreGroup: lFore, handGroup: lHand } = makeRealisticArm(-1);
+  const { armGroup: rArm, foreGroup: rFore, handGroup: rHand } = makeRealisticArm(1);
+  torsoGroup.add(lArm); torsoGroup.add(rArm);
+  playerGroup.parts.leftArm = lArm;
+  playerGroup.parts.leftForearm = lFore;
+  playerGroup.parts.leftHand = lHand;
+  playerGroup.parts.rightArm = rArm;
+  playerGroup.parts.rightForearm = rFore;
+  playerGroup.parts.rightHand = rHand;
+
+  playerGroup.add(torsoGroup);
+
+  // 5. Legs (Hip socket at y = 0.89m, thigh 0.42m, shin 0.41m, ankle at y = 0.06m)
+  function makeRealisticLeg(side) {
+    const legGroup = new THREE.Group();
+    legGroup.position.set(side * 0.105, 0.89, 0);
+
+    const hipJoint = new THREE.Mesh(new THREE.SphereGeometry(0.068, 10, 10), pantMat);
+    sh(hipJoint); legGroup.add(hipJoint);
+
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.066, 0.29, 6, 12), pantMat);
+    thigh.position.y = -0.21; sh(thigh); legGroup.add(thigh);
+
+    const lowerGroup = new THREE.Group();
+    lowerGroup.position.set(0, -0.42, 0);
+
+    const knee = new THREE.Mesh(new THREE.SphereGeometry(0.056, 10, 10), pantMat);
+    sh(knee); lowerGroup.add(knee);
+
+    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.29, 6, 12), pantMat);
+    shin.position.y = -0.205; sh(shin); lowerGroup.add(shin);
+
+    if (isBatsman) {
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.44, 0.085), padMat);
+      pad.position.set(0, -0.18, 0.055); sh(pad); lowerGroup.add(pad);
+
+      const kneeRoll = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.075, 0.095), padMat);
+      kneeRoll.position.set(0, -0.02, 0.06); sh(kneeRoll); lowerGroup.add(kneeRoll);
+
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.018, 0.09), strapMat);
+      strap.position.set(0, -0.16, -0.01); sh(strap); lowerGroup.add(strap);
+    }
+
+    const footGroup = new THREE.Group();
+    footGroup.position.set(0, -0.41, 0);
+
+    const ankle = new THREE.Mesh(new THREE.SphereGeometry(0.044, 8, 8), shoeMat);
+    sh(ankle); footGroup.add(ankle);
+
+    const shoeUpper = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.048, 0.19), shoeMat);
+    shoeUpper.position.set(0, -0.02, 0.045); sh(shoeUpper); footGroup.add(shoeUpper);
+
+    const shoeSole = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.02, 0.20), soleMat);
+    shoeSole.position.set(0, -0.05, 0.045); sh(shoeSole); footGroup.add(shoeSole);
+
+    lowerGroup.add(footGroup);
+    legGroup.add(lowerGroup);
+    return { legGroup, lowerGroup, footGroup };
+  }
+
+  const { legGroup: lLeg, lowerGroup: lLower, footGroup: lFoot } = makeRealisticLeg(-1);
+  const { legGroup: rLeg, lowerGroup: rLower, footGroup: rFoot } = makeRealisticLeg(1);
+  playerGroup.add(lLeg); playerGroup.add(rLeg);
+  playerGroup.parts.leftLeg = lLeg;
+  playerGroup.parts.rightLeg = rLeg;
+  playerGroup.parts.leftLowerLeg = lLower;
+  playerGroup.parts.rightLowerLeg = rLower;
+  playerGroup.parts.leftFoot = lFoot;
+  playerGroup.parts.rightFoot = rFoot;
+
+  return playerGroup;
+}
+
+export function createNetsCage() {
+  const THREE = window.THREE;
+  const scene = window.scene;
+  if (!scene) return;
+  if (window.netsCageGroup) {
+    scene.remove(window.netsCageGroup);
+    window.netsCageGroup = null;
+  }
+
+  const cage = new THREE.Group();
+  const poleMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.4, metalness: 0.7 });
+  const netMat = new THREE.MeshBasicMaterial({
+    color: '#94a3b8',
+    wireframe: true,
+    transparent: true,
+    opacity: 0.35
+  });
+
+  // Net lane dimensions: X from -3.2 to +3.2, Z from -26 to +5.5, height 4.2m
+  const halfW = 3.2;
+  const minZ = -26.0;
+  const maxZ = 5.5;
+  const lenZ = maxZ - minZ;
+  const midZ = (minZ + maxZ) * 0.5;
+  const height = 4.2;
+
+  // Steel support poles along both sides
+  for (let z = minZ; z <= maxZ; z += 6.3) {
+    [-halfW, halfW].forEach(x => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, height, 8), poleMat);
+      pole.position.set(x, height * 0.5, z);
+      pole.castShadow = true;
+      cage.add(pole);
+    });
+  }
+
+  // Side nets & roof net
+  const leftNet = new THREE.Mesh(new THREE.PlaneGeometry(lenZ, height, 24, 6), netMat);
+  leftNet.position.set(-halfW, height * 0.5, midZ);
+  leftNet.rotation.y = Math.PI / 2;
+  cage.add(leftNet);
+
+  const rightNet = new THREE.Mesh(new THREE.PlaneGeometry(lenZ, height, 24, 6), netMat);
+  rightNet.position.set(halfW, height * 0.5, midZ);
+  rightNet.rotation.y = -Math.PI / 2;
+  cage.add(rightNet);
+
+  const roofNet = new THREE.Mesh(new THREE.PlaneGeometry(halfW * 2, lenZ, 6, 24), netMat);
+  roofNet.position.set(0, height, midZ);
+  roofNet.rotation.x = Math.PI / 2;
+  cage.add(roofNet);
+
+  const backNet = new THREE.Mesh(new THREE.PlaneGeometry(halfW * 2, height, 8, 6), netMat);
+  backNet.position.set(0, height * 0.5, maxZ);
+  cage.add(backNet);
+
+  window.netsCageGroup = cage;
+  scene.add(cage);
 }
 
 export function cleanupPlayers() {
@@ -1290,19 +1609,35 @@ export function createPlayers() {
     }
   }
   if (!striker) {
-    striker = createDetailedPlayer(
-      true, 
-      battingTeam.primary, 
-      battingTeam.secondary, 
-      battingTeam.pant, 
-      battingTeam.helmet, 
-      '#e0a96d', 
-      '#1a1a1a', 
-      battingTeam.secondary, 
-      true, 
-      '18'
-    );
-    striker.scale.set(1.5, 1.5, 1.5);
+    if (window.isNetsMode) {
+      striker = createRealisticPlayer(
+        true,
+        battingTeam.primary,
+        battingTeam.secondary,
+        battingTeam.pant,
+        battingTeam.helmet,
+        '#d69e70',
+        '#1a1a1a',
+        '#f8fafc',
+        true,
+        '18'
+      );
+      striker.scale.set(1.05, 1.05, 1.05);
+    } else {
+      striker = createDetailedPlayer(
+        true, 
+        battingTeam.primary, 
+        battingTeam.secondary, 
+        battingTeam.pant, 
+        battingTeam.helmet, 
+        '#e0a96d', 
+        '#1a1a1a', 
+        battingTeam.secondary, 
+        true, 
+        '18'
+      );
+      striker.scale.set(1.5, 1.5, 1.5);
+    }
   }
   window.batsmanMesh = striker;
   window.batsmanMesh.isFBX = isStrikerFBX;
@@ -1321,19 +1656,35 @@ export function createPlayers() {
     }
   }
   if (!bowler) {
-    bowler = createDetailedPlayer(
-      false, 
-      fieldingTeam.primary, 
-      fieldingTeam.secondary, 
-      fieldingTeam.pant, 
-      fieldingTeam.helmet, 
-      '#fed7aa', 
-      '#3f2e1a', 
-      fieldingTeam.secondary, 
-      false, 
-      '88'
-    );
-    bowler.scale.set(1.4, 1.4, 1.4);
+    if (window.isNetsMode) {
+      bowler = createRealisticPlayer(
+        false,
+        fieldingTeam.primary,
+        fieldingTeam.secondary,
+        fieldingTeam.pant,
+        fieldingTeam.helmet,
+        '#d69e70',
+        '#292524',
+        '#f8fafc',
+        false,
+        '93'
+      );
+      bowler.scale.set(1.05, 1.05, 1.05);
+    } else {
+      bowler = createDetailedPlayer(
+        false, 
+        fieldingTeam.primary, 
+        fieldingTeam.secondary, 
+        fieldingTeam.pant, 
+        fieldingTeam.helmet, 
+        '#fed7aa', 
+        '#3f2e1a', 
+        fieldingTeam.secondary, 
+        false, 
+        '88'
+      );
+      bowler.scale.set(1.4, 1.4, 1.4);
+    }
   }
   window.bowlerMesh = bowler;
   window.bowlerMesh.isFBX = isBowlerFBX;
