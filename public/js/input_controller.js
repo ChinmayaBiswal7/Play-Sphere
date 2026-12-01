@@ -274,7 +274,7 @@ function pollGamepad() {
   const pressed = (idx) => gp.buttons[idx] && gp.buttons[idx].pressed;
   const justPressed = (idx) => pressed(idx) && !(window.gamepadPrevButtons[idx] || false);
 
-  // Set button state in controllerInput
+  // Set button state in controllerInput (synced with mobile phone controller)
   window.controllerInput.btnCircle = pressed(1);
   window.controllerInput.btnTriangle = pressed(3);
   window.controllerInput.btnSquare = pressed(2);
@@ -282,9 +282,32 @@ function pollGamepad() {
   window.controllerInput.btnL1 = pressed(4);
   window.controllerInput.btnR1 = pressed(5);
   window.controllerInput.btnR3 = pressed(11);
+  window.controllerInput.frontFoot = pressed(12); // D-Pad Up -> Front Foot
+  window.controllerInput.backFoot = pressed(13);  // D-Pad Down -> Back Foot
 
-  // Swing Trigger (Cross, Circle, Square, or Triangle)
-  if (justPressed(0) || justPressed(1) || justPressed(2) || justPressed(3)) {
+  // Bowling flow sync on USB Gamepad (matches Phone PS Controller)
+  if (window.MATCH && !window.MATCH.userIsBatting && window.gameState === window.STATES?.BOWL_READY) {
+    if (justPressed(0) || justPressed(7)) {
+      if (window.currentBowlingStep === window.BOWLING_STEPS?.SELECT_LOCATION && typeof window.startBallTypeSelection === 'function') {
+        window.startBallTypeSelection();
+      } else if (window.currentBowlingStep === window.BOWLING_STEPS?.SELECT_BALL_TYPE && typeof window.startReleaseMeter === 'function') {
+        window.startReleaseMeter();
+      } else if (window.currentBowlingStep === window.BOWLING_STEPS?.RELEASE_METER && !window.MATCH.bowlerReleasePressed && typeof window.triggerBowlingRelease === 'function') {
+        window.triggerBowlingRelease();
+      }
+    } else if (window.currentBowlingStep === window.BOWLING_STEPS?.SELECT_BALL_TYPE) {
+      if (justPressed(5) || justPressed(15)) {
+        if (typeof window.cycleWheelSelection === 'function') window.cycleWheelSelection(1);
+      } else if (justPressed(4) || justPressed(14)) {
+        if (typeof window.cycleWheelSelection === 'function') window.cycleWheelSelection(-1);
+      } else if (justPressed(6)) {
+        if (typeof window.toggleBowlingVariations === 'function') window.toggleBowlingVariations();
+      }
+    }
+  }
+
+  // Swing Trigger (Cross, Circle, Square, or Triangle) when batting
+  if (window.MATCH && window.MATCH.userIsBatting && (justPressed(0) || justPressed(1) || justPressed(2) || justPressed(3))) {
     if (typeof window.triggerBatSwing === 'function') window.triggerBatSwing();
   }
 

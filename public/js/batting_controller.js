@@ -174,11 +174,49 @@ function checkTiming() {
   }
   const shotType = getShotName(window.shotDirection, isLofted, isDefensive);
 
-  // Compute Footwork and Shot Choice for the Shot Rating Card
+  // Compute Footwork and Shot Choice for the Shot Rating Card (Big Ant Cricket 24 Style)
+  const targetZ = (window.MATCH && typeof window.MATCH.bowlingTargetZ === 'number') ? window.MATCH.bowlingTargetZ : -2.5;
+  const isFrontFoot = !!(window.controllerInput.frontFoot || window.keys.w || window.keys.arrowUp || window.currentShotModifier === 'ADVANCE');
+  const isBackFoot = !!(window.controllerInput.backFoot || window.keys.s || window.keys.arrowDown);
   const footDiff = Math.abs(ballX - (window.stanceX || 0));
+
   let footwork = 'IDEAL';
-  if (footDiff > 0.6) footwork = 'POOR';
-  else if (footDiff > 0.25) footwork = 'GOOD';
+  let footworkTimingScale = 1.0;
+  let footworkPowerScale = 1.0;
+
+  if (footDiff > 0.65) {
+    footwork = 'POOR';
+    footworkTimingScale = 1.15;
+  } else if (targetZ >= -2.2) {
+    // Full / Yorker length rewards Front Foot
+    if (isFrontFoot) {
+      footwork = 'IDEAL';
+      footworkTimingScale = 0.85;
+      footworkPowerScale = 1.12;
+    } else if (isBackFoot) {
+      footwork = 'POOR';
+      footworkTimingScale = 1.18;
+      footworkPowerScale = 0.88;
+    } else {
+      footwork = footDiff > 0.25 ? 'GOOD' : 'IDEAL';
+    }
+  } else if (targetZ <= -4.5) {
+    // Short / Bouncer length rewards Back Foot
+    if (isBackFoot) {
+      footwork = 'IDEAL';
+      footworkTimingScale = 0.85;
+      footworkPowerScale = 1.12;
+    } else if (isFrontFoot) {
+      footwork = 'POOR';
+      footworkTimingScale = 1.18;
+      footworkPowerScale = 0.88;
+    } else {
+      footwork = footDiff > 0.25 ? 'GOOD' : 'IDEAL';
+    }
+  } else {
+    footwork = footDiff > 0.30 ? 'GOOD' : 'IDEAL';
+  }
+  window.currentFootworkPowerScale = footworkPowerScale;
 
   let choice = 'IDEAL';
   let choiceClass = 'perfect';
@@ -273,7 +311,8 @@ function checkTiming() {
   const dt = pressedAt - ballArrivalEstimate;
   let absDt = Math.abs(dt);
 
-  // PRECISION shot modifier: Widen the timing window by scaling absDt down by 0.6x (making timing 1.66x more lenient!)
+  // Apply Footwork & PRECISION timing modifiers
+  absDt *= (typeof footworkTimingScale === 'number' ? footworkTimingScale : 1.0);
   if (window.currentShotModifier === 'PRECISION' && window.MATCH.userIsBatting) {
     absDt *= 0.6;
   }
@@ -314,6 +353,21 @@ function checkTiming() {
     hudTiming   = dt < 0 ? `VERY EARLY` : `VERY LATE`;
     timingLabel = dt < 0 ? 'VERY EARLY' : 'VERY LATE';
     timingClass = dt < 0 ? 'veryearly' : 'verylate';
+
+    // Realistic Cricket Edge Physics: mistiming outside/inside line on moving ball produces a sharp edge to keeper/slips
+    const isRightHanded = ((window.stanceX || 0.8) > 0);
+    const relX = ballX - (window.stanceX || 0.8);
+    const isEdgeCandidate = (Math.abs(relX) > 0.18 || footwork === 'POOR') && window.currentShotModifier !== 'PRECISION';
+    if (isEdgeCandidate && Math.random() < 0.60) {
+      const isOutsideEdge = isRightHanded ? (relX <= 0) : (relX >= 0);
+      triggerEdgeDeflection(isOutsideEdge, isRightHanded, timingLabel);
+      updateLastBallHUD(window.deliverySpeedKmh, `${isOutsideEdge ? 'OUTSIDE' : 'INSIDE'} EDGE (${timingLabel})`, shotType);
+      if (window.showShotCard) {
+        window.showShotCard(footwork, timingLabel, timingClass, choice, choiceClass);
+      }
+      return;
+    }
+
     if (isLofted) {
       triggerCaughtOut(timingLabel);
       updateLastBallHUD(window.deliverySpeedKmh, `IN THE AIR (${timingLabel})`, shotType);
@@ -359,6 +413,35 @@ function checkTiming() {
   if (window.showShotCard) {
     window.showShotCard(footwork, timingLabel, timingClass, choice, choiceClass);
   }
+  if (window.triggerFieldingFSM) window.triggerFieldingFSM();
+}
+
+function triggerEdgeDeflection(isOutsideEdge, isRightHanded, timingLabel) {
+  const CANNON = window.CANNON;
+  const edgeDir = isRightHanded ? (isOutsideEdge ? -1 : 1) : (isOutsideEdge ? 1 : -1);
+  // Sharp deflection behind square toward slips / wicketkeeper / fine leg
+  const angle = edgeDir * (2.25 + Math.random() * 0.45);
+  const hitPower = 11.5 + Math.random() * 4.5;
+  const vx = Math.sin(angle) * hitPower;
+  const vy = 2.8 + Math.random() * 2.4;
+  const vz = -Math.cos(angle) * hitPower;
+
+  if (window.ballBody) {
+    window.ballBody.type = CANNON.Body.DYNAMIC;
+    window.ballBody.mass = 0.16;
+    window.ballBody.updateMassProperties();
+    window.ballBody.velocity.set(vx, vy, vz);
+  }
+  if (window.CricketAudio && window.CricketAudio.playHit) {
+    window.CricketAudio.playHit(0.35);
+  }
+  if (typeof window.vibrateController === 'function') {
+    window.vibrateController([22, 15, 28]);
+  }
+  if (typeof window.showFeedback === 'function') {
+    window.showFeedback(isOutsideEdge ? 'OUTSIDE EDGE!' : 'INSIDE EDGE!', `NICK (${timingLabel})`, 'early');
+  }
+  if (typeof window.setGameState === 'function') window.setGameState(window.STATES.HIT);
   if (window.triggerFieldingFSM) window.triggerFieldingFSM();
 }
 
@@ -432,6 +515,9 @@ function deflectBall(runs, isLofted, timingClass, isDefensive) {
   const striker = window.MATCH.batters[window.MATCH.strikerIndex];
   if (striker && striker.stamina < 40) {
     hitPower *= 0.85; // 15% reduction when tired!
+  }
+  if (typeof window.currentFootworkPowerScale === 'number') {
+    hitPower *= window.currentFootworkPowerScale;
   }
 
   let deflectionOffset = 0;

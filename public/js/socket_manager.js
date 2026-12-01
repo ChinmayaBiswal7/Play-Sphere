@@ -12,8 +12,14 @@ function updateButtonState(btn, isPressed) {
   if (btn === 'l2')         window.controllerInput.btnL2         = isPressed;
   if (btn === 'create')     window.controllerInput.btnCreate     = isPressed;
   if (btn === 'options')    window.controllerInput.btnOptions    = isPressed;
-  if (btn === 'dpadUp')     window.controllerInput.btnDpadUp     = isPressed;
-  if (btn === 'dpadDown')   window.controllerInput.btnDpadDown   = isPressed;
+  if (btn === 'dpadUp') {
+    window.controllerInput.btnDpadUp = isPressed;
+    window.controllerInput.frontFoot = isPressed;
+  }
+  if (btn === 'dpadDown') {
+    window.controllerInput.btnDpadDown = isPressed;
+    window.controllerInput.backFoot = isPressed;
+  }
   if (btn === 'dpadLeft')   window.controllerInput.btnDpadLeft   = isPressed;
   if (btn === 'dpadRight')  window.controllerInput.btnDpadRight  = isPressed;
   if (btn === 'touchpad')   window.controllerInput.btnTouchpad   = isPressed;
@@ -362,10 +368,10 @@ function closeDashboardModals() {
             if (typeof window.triggerBowlingRelease === 'function') window.triggerBowlingRelease();
             if (typeof window.vibrateController === 'function') window.vibrateController([45, 15, 30]);
           }
-        } else if (data.btn === 'r1' && window.currentBowlingStep === window.BOWLING_STEPS?.SELECT_BALL_TYPE) {
+        } else if ((data.btn === 'r1' || data.btn === 'dpadRight') && window.currentBowlingStep === window.BOWLING_STEPS?.SELECT_BALL_TYPE) {
           if (typeof window.cycleWheelSelection === 'function') window.cycleWheelSelection(1);
           if (typeof window.vibrateController === 'function') window.vibrateController(18);
-        } else if (data.btn === 'l1' && window.currentBowlingStep === window.BOWLING_STEPS?.SELECT_BALL_TYPE) {
+        } else if ((data.btn === 'l1' || data.btn === 'dpadLeft') && window.currentBowlingStep === window.BOWLING_STEPS?.SELECT_BALL_TYPE) {
           if (typeof window.cycleWheelSelection === 'function') window.cycleWheelSelection(-1);
           if (typeof window.vibrateController === 'function') window.vibrateController(18);
         } else if (data.btn === 'l2' && window.currentBowlingStep === window.BOWLING_STEPS?.SELECT_BALL_TYPE) {

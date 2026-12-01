@@ -180,6 +180,29 @@ export function updateHUD() {
       }
     });
   }
+
+  // Broadcast Badges: Free Hit + Powerplay (P1) + Current Run Rate (CRR)
+  let freeHitBadge = document.getElementById('hud-free-hit-badge');
+  if (!freeHitBadge && ui.hud) {
+    freeHitBadge = document.createElement('div');
+    freeHitBadge.id = 'hud-free-hit-badge';
+    freeHitBadge.style.cssText = 'position:fixed;top:64px;left:50%;transform:translateX(-50%);background:linear-gradient(90deg,#dc2626,#ea580c);color:#fff;font-weight:900;font-size:0.78rem;letter-spacing:2px;padding:4px 14px;border-radius:999px;box-shadow:0 0 18px rgba(239,68,68,0.65);z-index:200;display:none;pointer-events:none;';
+    freeHitBadge.innerText = '🔥 FREE HIT';
+    document.body.appendChild(freeHitBadge);
+  }
+  if (freeHitBadge) {
+    freeHitBadge.style.display = MATCH.isFreeHit ? 'block' : 'none';
+  }
+
+  const crrEl = document.getElementById('hud-crr-stat');
+  if (crrEl) {
+    const oversBowled = MATCH.balls / 6;
+    const crr = oversBowled > 0 ? (MATCH.runs / oversBowled).toFixed(2) : '0.00';
+    const maxOvers = Math.max(1, Math.floor((MATCH.maxBalls || 12) / 6));
+    const ppOvers = Math.max(1, Math.ceil(maxOvers * 0.3));
+    const isPowerplay = (Math.floor(MATCH.balls / 6) < ppOvers);
+    crrEl.innerText = `${isPowerplay ? 'P1 • ' : ''}CRR ${crr}`;
+  }
 }
 
 export function showFeedback(timing, subtitle, timingClass) {

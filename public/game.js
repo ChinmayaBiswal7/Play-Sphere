@@ -1506,14 +1506,30 @@ function processBallResult() {
       ballOutcome = 'Nb';
       if (striker) striker.balls += 1;
 
-      // Batsman cannot be out off a No-ball (only run-out is allowed, which isn't coded, so they can't be out at all)
-      MATCH.isOutThisBall = false;
-      MATCH.outType = '';
+      // Award Free Hit on the next legal delivery
+      MATCH.isFreeHit = true;
+
+      // Batsman cannot be out off a No-ball (except run-out)
+      if (MATCH.outType !== 'RUN OUT') {
+        MATCH.isOutThisBall = false;
+        MATCH.outType = '';
+      }
     } else {
-      // Normal ball: increment ball counts
+      // Normal legal ball: increment ball counts
       MATCH.balls += 1;
       MATCH.bowlerOversBalls += 1;
       if (striker) striker.balls += 1;
+
+      // Free Hit protection: batter cannot be out Bowled, Caught, or LBW on a Free Hit
+      if (MATCH.isFreeHit && MATCH.isOutThisBall && MATCH.outType !== 'RUN OUT') {
+        MATCH.isOutThisBall = false;
+        MATCH.outType = '';
+        if (typeof window.showFeedback === 'function') {
+          window.showFeedback('FREE HIT!', 'NOT OUT', 'perfect');
+        }
+      }
+      // Consume Free Hit on this legal delivery
+      MATCH.isFreeHit = false;
     }
 
     if (MATCH.isOutThisBall) {
@@ -1601,8 +1617,8 @@ function processBallResult() {
     const gof = MATCH.balls % 6;
     MATCH.oversString = `${go}.${gof}`;
 
-    // Strike rotation at over completion
-    if (MATCH.balls % 6 === 0) {
+    // Strike rotation at over completion (only on legal deliveries after at least 1 ball)
+    if (MATCH.balls > 0 && !isWide && !isNB && MATCH.balls % 6 === 0) {
       MATCH.strikerIndex = 1 - MATCH.strikerIndex;
       if (typeof window.swapBattingEnds === 'function') {
         window.swapBattingEnds();
