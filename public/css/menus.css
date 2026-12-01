@@ -515,15 +515,17 @@ body.input-mode-keyboard .btn-bubble {
   color: #94a3b8;
 }
 
-/* Fullscreen Pause Overlay Screen style */
+/* Fullscreen Pause Overlay Screen style (Landscape 2-Column) */
 .pause-box {
-  background: rgba(15, 23, 42, 0.85);
-  border: 1.5px solid rgba(255, 255, 255, 0.08);
-  border-radius: 24px;
-  padding: 35px;
-  max-width: 500px;
-  width: 90%;
-  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.6);
+  background: rgba(15, 23, 42, 0.90);
+  border: 1.5px solid rgba(255, 255, 255, 0.10);
+  border-radius: 20px;
+  padding: 24px 30px;
+  max-width: 920px;
+  width: 92%;
+  max-height: 88vh;
+  overflow-y: auto;
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.65);
   backdrop-filter: blur(12px);
   display: flex;
   flex-direction: column;
@@ -532,10 +534,10 @@ body.input-mode-keyboard .btn-bubble {
 }
 
 .pause-box h2 {
-  font-size: 1.85rem;
+  font-size: 1.55rem;
   font-weight: 900;
   color: #f8fafc;
-  margin-bottom: 24px;
+  margin-bottom: 16px;
   letter-spacing: 2px;
   text-transform: uppercase;
   background: linear-gradient(to right, #f8fafc, #94a3b8);
@@ -543,11 +545,30 @@ body.input-mode-keyboard .btn-bubble {
   -webkit-text-fill-color: transparent;
 }
 
+.pause-landscape-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  width: 100%;
+  margin-bottom: 14px;
+}
+
+.pause-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
 .pause-section {
   width: 100%;
-  margin-bottom: 20px;
+  margin-bottom: 4px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  padding-bottom: 18px;
+  padding-bottom: 14px;
+}
+
+.pause-section.no-border {
+  border-bottom: none;
+  padding-bottom: 4px;
 }
 
 .pause-section h3 {
@@ -597,11 +618,20 @@ body.input-mode-keyboard .btn-bubble {
 }
 
 .pause-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
   width: 100%;
-  margin-top: 10px;
+  margin-top: 8px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+@media (max-width: 720px) {
+  .pause-landscape-grid,
+  .pause-actions {
+    grid-template-columns: 1fr;
+  }
 }
 
 .pause-actions .menu-btn {
