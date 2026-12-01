@@ -260,23 +260,31 @@ export function createStadium(selectedStadiumVal = 'default', onLoadCallback) {
     }
     const grassTex = new THREE.CanvasTexture(grassCanvas);
     grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
+    grassTex.repeat.set(4, 4);
 
     const outfield = new THREE.Mesh(
       new THREE.CylinderGeometry(55, 55, 0.4, 128),
-      new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.95, metalness: 0.02 })
+      new THREE.MeshStandardMaterial({
+        map: grassTex,
+        bumpMap: grassTex,
+        bumpScale: 0.04,
+        roughness: 0.92,
+        metalness: 0.02
+      })
     );
     outfield.position.set(0, -0.2, -10.0);
     outfield.receiveShadow = true;
     window.stadium.add(outfield);
 
-    // ── 3D INSTANCED OUTFIELD GRASS BLADES / PATCHES ─────────────────────────
-    const grassCount = 18000;
-    const bladeGeo = new THREE.ConeGeometry(0.065, 0.19, 3);
-    bladeGeo.translate(0, 0.095, 0);
+    // ── REALISTIC FINE TURF GRASS BLADES (Thin DoubleSide Crossed Blades, No Cones) ──
+    const grassCount = 22000;
+    const bladeGeo = new THREE.PlaneGeometry(0.018, 0.065);
+    bladeGeo.translate(0, 0.032, 0);
     const bladeMat = new THREE.MeshStandardMaterial({
-      color: '#22c55e',
-      roughness: 0.85,
-      metalness: 0.0
+      color: '#1e8c45',
+      roughness: 0.88,
+      metalness: 0.0,
+      side: THREE.DoubleSide
     });
     const grassMesh = new THREE.InstancedMesh(bladeGeo, bladeMat, grassCount);
     grassMesh.receiveShadow = true;
@@ -293,12 +301,12 @@ export function createStadium(selectedStadiumVal = 'default', onLoadCallback) {
       // Keep pitch strip clear
       if (Math.abs(gx) < 2.25 && gz > -23.0 && gz < 2.5) continue;
       dummy.position.set(gx, 0.0, gz);
-      dummy.rotation.set((Math.random() - 0.5) * 0.28, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.28);
-      const s = 0.75 + Math.random() * 0.85;
-      dummy.scale.set(s, 0.7 + Math.random() * 0.9, s);
+      dummy.rotation.set((Math.random() - 0.5) * 0.45, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.45);
+      const s = 0.7 + Math.random() * 0.7;
+      dummy.scale.set(s, 0.65 + Math.random() * 0.7, s);
       dummy.updateMatrix();
       grassMesh.setMatrixAt(placed, dummy.matrix);
-      gColor.setHSL(0.32 + (Math.random() - 0.5) * 0.04, 0.62 + Math.random() * 0.18, 0.24 + Math.random() * 0.16);
+      gColor.setHSL(0.32 + (Math.random() - 0.5) * 0.03, 0.58 + Math.random() * 0.16, 0.22 + Math.random() * 0.12);
       grassMesh.setColorAt(placed, gColor);
       placed++;
     }

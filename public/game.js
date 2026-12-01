@@ -1,7 +1,7 @@
 import { CricketAudio } from './useCricketAudio.js?v=57';
 import './js/globals.js?v=57';
 import './js/state.js?v=57';
-import './js/models.js?v=57';
+import './js/models.js?v=58';
 import './js/fielders.js?v=57';
 import './js/ui.js?v=57';
 import './js/profile.js?v=57';
