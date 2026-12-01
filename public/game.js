@@ -1559,6 +1559,9 @@ function processBallResult() {
         // Stamina drain for boundaries (manual runs stamina is already drained in real-time)
         if (striker && runs >= 4 && !isWide) {
           striker.stamina = Math.max(0, striker.stamina - (runs * 3));
+          if (window.CricketAudio && typeof window.CricketAudio.playCrowdCheer === 'function') {
+            window.CricketAudio.playCrowdCheer(runs >= 6 ? 1.2 : 0.9);
+          }
           // Trigger double-pulse haptics for boundaries (4s and 6s)!
           if (typeof window.vibrateController === 'function') {
             window.vibrateController([150, 100, 150]);

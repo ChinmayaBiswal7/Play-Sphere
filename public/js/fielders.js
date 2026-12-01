@@ -36,33 +36,33 @@ function animateFielderIdle(f, dt) {
       spine: getBone(f.mesh, 'Spine'),
     };
     if (bones.hips) bones.hips.rotation.set(0, 0, 0);
-    if (bones.spine) bones.spine.rotation.set(0.05, 0, 0);
+    if (bones.spine) bones.spine.rotation.set(0.24, 0, 0);
 
-    // Arms hang down: Z = 1.4 for LeftArm, Z = -1.4 for RightArm
-    if (bones.leftArm) bones.leftArm.rotation.set(0.1, 0, 1.4);
-    if (bones.rightArm) bones.rightArm.rotation.set(0.1, 0, -1.4);
-    if (bones.leftForeArm) bones.leftForeArm.rotation.set(-0.15, 0, 0);
-    if (bones.rightForeArm) bones.rightForeArm.rotation.set(-0.15, 0, 0);
+    // Athletic crouched fielder ready stance (hands cupped in front of knees)
+    if (bones.leftArm) bones.leftArm.rotation.set(0.42, 0.15, 1.28);
+    if (bones.rightArm) bones.rightArm.rotation.set(0.42, -0.15, -1.28);
+    if (bones.leftForeArm) bones.leftForeArm.rotation.set(-0.55, 0, 0);
+    if (bones.rightForeArm) bones.rightForeArm.rotation.set(-0.55, 0, 0);
 
-    // Legs straight down
-    if (bones.leftUpLeg) bones.leftUpLeg.rotation.set(0, 0, 0);
-    if (bones.rightUpLeg) bones.rightUpLeg.rotation.set(0, 0, 0);
-    if (bones.leftLeg) bones.leftLeg.rotation.set(0, 0, 0);
-    if (bones.rightLeg) bones.rightLeg.rotation.set(0, 0, 0);
+    // Knees bent ready to react
+    if (bones.leftUpLeg) bones.leftUpLeg.rotation.set(-0.38, 0, 0);
+    if (bones.rightUpLeg) bones.rightUpLeg.rotation.set(-0.38, 0, 0);
+    if (bones.leftLeg) bones.leftLeg.rotation.set(0.62, 0, 0);
+    if (bones.rightLeg) bones.rightLeg.rotation.set(0.62, 0, 0);
     return;
   }
   const p = f.mesh.parts;
   if (!p) return;
-  p.torso.rotation.set(0, 0, 0);
-  p.torso.position.y = 0.6;
-  p.leftArm.rotation.set(0.1, 0, 0.05);
-  p.rightArm.rotation.set(0.1, 0, -0.05);
-  p.leftForearm.rotation.set(-0.15, 0, 0);
-  p.rightForearm.rotation.set(-0.15, 0, 0);
-  p.leftLeg.rotation.set(0, 0, 0);
-  p.rightLeg.rotation.set(0, 0, 0);
-  if (p.leftLowerLeg) p.leftLowerLeg.rotation.x = 0;
-  if (p.rightLowerLeg) p.rightLowerLeg.rotation.x = 0;
+  p.torso.rotation.set(0.24, 0, 0);
+  p.torso.position.y = 0.52;
+  p.leftArm.rotation.set(0.38, 0, 0.08);
+  p.rightArm.rotation.set(0.38, 0, -0.08);
+  p.leftForearm.rotation.set(-0.55, 0, 0);
+  p.rightForearm.rotation.set(-0.55, 0, 0);
+  p.leftLeg.rotation.set(-0.38, 0, 0);
+  p.rightLeg.rotation.set(-0.38, 0, 0);
+  if (p.leftLowerLeg) p.leftLowerLeg.rotation.x = 0.62;
+  if (p.rightLowerLeg) p.rightLowerLeg.rotation.x = 0.62;
 }
 
 function animateFielderRun(f, dt) {

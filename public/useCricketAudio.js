@@ -303,17 +303,54 @@ export const CricketAudio = {
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.value = 160;
-    filter.Q.value = 0.8;
+    filter.frequency.value = 340;
+    filter.Q.value = 0.55;
 
     this.ambienceGain = this.ctx.createGain();
-    this.ambienceGain.gain.value = 0.06;
+    this.ambienceGain.gain.value = 0.18;
 
     this.ambienceSource.connect(filter);
     filter.connect(this.ambienceGain);
     this.ambienceGain.connect(this.crowdGain);
 
     this.ambienceSource.start(0);
+  },
+
+  playCrowdCheer(intensity = 1.0) {
+    if (!this.ctx) this.init();
+    if (!this.ctx) return;
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+
+    const now = this.ctx.currentTime;
+    const dur = 2.4;
+    const buf = this.ctx.createBuffer(1, this.ctx.sampleRate * dur, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < data.length; i++) {
+      const w = Math.random() * 2 - 1;
+      last = (last + 0.04 * w) / 1.04;
+      data[i] = last * 2.2;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(650, now);
+    bp.frequency.linearRampToValueAtTime(950, now + 0.6);
+    bp.frequency.linearRampToValueAtTime(520, now + dur);
+    bp.Q.value = 0.7;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.01, now);
+    gain.gain.linearRampToValueAtTime(0.42 * intensity, now + 0.35);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    src.connect(bp);
+    bp.connect(gain);
+    gain.connect(this.crowdGain);
+    src.start(now);
+    src.stop(now + dur + 0.05);
   },
 
   stopAmbience() {

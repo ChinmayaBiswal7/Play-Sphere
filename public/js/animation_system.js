@@ -791,7 +791,35 @@ function updateBatsmanAnimation(dt) {
       }
 
       const spineY = THREE.MathUtils.lerp(isLeft ? 0.4 : -0.4, cfg.spine ? (isLeft ? -cfg.spine.y : cfg.spine.y) : 0, progress);
-      if (bones.spine) bones.spine.rotation.set(0, spineY, 0);
+      const isBackFootShot = (style === 'PULL' || (window.controllerInput && window.controllerInput.backFoot));
+      const spineLeanX = isBackFootShot ? 0.08 : 0.34;
+      if (bones.spine) bones.spine.rotation.set(THREE.MathUtils.lerp(0.22, spineLeanX, progress), spineY, 0);
+
+      // Authentic Cricket Footwork & Knee Bend Biomechanics (Front-foot stride vs Back-foot weight shift)
+      if (isBackFootShot) {
+        if (isLeft) {
+          if (bones.leftUpLeg) bones.leftUpLeg.rotation.set(THREE.MathUtils.lerp(-0.32, -0.58, progress), 0, 0);
+          if (bones.leftLeg) bones.leftLeg.rotation.set(THREE.MathUtils.lerp(0.52, 0.78, progress), 0, 0);
+          if (bones.rightUpLeg) bones.rightUpLeg.rotation.set(THREE.MathUtils.lerp(-0.32, -0.15, progress), 0, 0);
+        } else {
+          if (bones.rightUpLeg) bones.rightUpLeg.rotation.set(THREE.MathUtils.lerp(-0.32, -0.58, progress), 0, 0);
+          if (bones.rightLeg) bones.rightLeg.rotation.set(THREE.MathUtils.lerp(0.52, 0.78, progress), 0, 0);
+          if (bones.leftUpLeg) bones.leftUpLeg.rotation.set(THREE.MathUtils.lerp(-0.32, -0.15, progress), 0, 0);
+        }
+      } else {
+        // Cover Drive / Straight Drive: front leg strides forward & knee bends, elbows unfold through impact
+        if (isLeft) {
+          if (bones.rightUpLeg) bones.rightUpLeg.rotation.set(THREE.MathUtils.lerp(-0.32, -0.74, progress), 0, 0);
+          if (bones.rightLeg) bones.rightLeg.rotation.set(THREE.MathUtils.lerp(0.52, 0.88, progress), 0, 0);
+          if (bones.leftUpLeg) bones.leftUpLeg.rotation.set(THREE.MathUtils.lerp(-0.32, 0.24, progress), 0, 0);
+          if (bones.leftLeg) bones.leftLeg.rotation.set(THREE.MathUtils.lerp(0.52, 0.25, progress), 0, 0);
+        } else {
+          if (bones.leftUpLeg) bones.leftUpLeg.rotation.set(THREE.MathUtils.lerp(-0.32, -0.74, progress), 0, 0);
+          if (bones.leftLeg) bones.leftLeg.rotation.set(THREE.MathUtils.lerp(0.52, 0.88, progress), 0, 0);
+          if (bones.rightUpLeg) bones.rightUpLeg.rotation.set(THREE.MathUtils.lerp(-0.32, 0.24, progress), 0, 0);
+          if (bones.rightLeg) bones.rightLeg.rotation.set(THREE.MathUtils.lerp(0.52, 0.25, progress), 0, 0);
+        }
+      }
 
       const batX = THREE.MathUtils.lerp(1.0, cfg.bat.x, progress);
       const batY = THREE.MathUtils.lerp(0, cfg.bat.y, progress);
@@ -1230,35 +1258,35 @@ function setBattingGuardPose(bones, isLeft = false) {
   // Sideways stance: rotate hips by Math.PI / 2 (or -Math.PI / 2 if left-handed)
   bones.hips.rotation.set(0, isLeft ? -Math.PI / 2 : Math.PI / 2, 0);
 
-  // Minimal knee bend
-  if (bones.leftUpLeg) bones.leftUpLeg.rotation.set(0.1, 0, 0);
-  if (bones.rightUpLeg) bones.rightUpLeg.rotation.set(0.1, 0, 0);
-  if (bones.leftLeg) bones.leftLeg.rotation.set(0.15, 0, 0);
-  if (bones.rightLeg) bones.rightLeg.rotation.set(0.15, 0, 0);
+  // Athletic cricket knee bend & balanced base
+  if (bones.leftUpLeg) bones.leftUpLeg.rotation.set(-0.32, 0, 0);
+  if (bones.rightUpLeg) bones.rightUpLeg.rotation.set(-0.32, 0, 0);
+  if (bones.leftLeg) bones.leftLeg.rotation.set(0.52, 0, 0);
+  if (bones.rightLeg) bones.rightLeg.rotation.set(0.52, 0, 0);
 
-  // Spine straight relative to hips
-  if (bones.spine) bones.spine.rotation.set(0, 0, 0);
-  if (bones.spine1) bones.spine1.rotation.set(0, 0, 0);
+  // Athletic forward torso lean over the ball
+  if (bones.spine) bones.spine.rotation.set(0.22, 0, 0);
+  if (bones.spine1) bones.spine1.rotation.set(0.10, 0, 0);
 
   if (isLeft) {
-    // Lead arm is RightArm, Trail arm is LeftArm
-    if (bones.rightArm) bones.rightArm.rotation.set(0.2, 0.1, -1.35);
-    if (bones.rightForeArm) bones.rightForeArm.rotation.set(-0.8, 0, 0);
+    // Lead arm is RightArm (high front elbow), Trail arm is LeftArm
+    if (bones.rightArm) bones.rightArm.rotation.set(0.25, 0.12, -1.32);
+    if (bones.rightForeArm) bones.rightForeArm.rotation.set(-1.05, 0, 0);
 
-    if (bones.leftArm) bones.leftArm.rotation.set(-0.2, -0.1, 1.35);
-    if (bones.leftForeArm) bones.leftForeArm.rotation.set(-0.6, 0, 0);
+    if (bones.leftArm) bones.leftArm.rotation.set(-0.22, -0.12, 1.32);
+    if (bones.leftForeArm) bones.leftForeArm.rotation.set(-0.78, 0, 0);
   } else {
-    // Lead arm is LeftArm, Trail arm is RightArm
-    if (bones.leftArm) bones.leftArm.rotation.set(0.2, -0.1, 1.35);
-    if (bones.leftForeArm) bones.leftForeArm.rotation.set(-0.8, 0, 0);
+    // Lead arm is LeftArm (high front elbow), Trail arm is RightArm
+    if (bones.leftArm) bones.leftArm.rotation.set(0.25, -0.12, 1.32);
+    if (bones.leftForeArm) bones.leftForeArm.rotation.set(-1.05, 0, 0);
 
-    if (bones.rightArm) bones.rightArm.rotation.set(-0.2, 0.1, -1.35);
-    if (bones.rightForeArm) bones.rightForeArm.rotation.set(-0.6, 0, 0);
+    if (bones.rightArm) bones.rightArm.rotation.set(-0.22, 0.12, -1.32);
+    if (bones.rightForeArm) bones.rightForeArm.rotation.set(-0.78, 0, 0);
   }
 
-  // Bat Pivot - point down and slightly backward
+  // Bat Pivot - poised ready for tap/backlift
   if (bones.bat) {
-    bones.bat.rotation.set(-1.6, 0.1, 0);
+    bones.bat.rotation.set(-1.55, 0.12, 0);
   }
 }
 

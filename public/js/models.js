@@ -269,6 +269,44 @@ export function createStadium(selectedStadiumVal = 'default', onLoadCallback) {
     outfield.receiveShadow = true;
     window.stadium.add(outfield);
 
+    // ── 3D INSTANCED OUTFIELD GRASS BLADES / PATCHES ─────────────────────────
+    const grassCount = 12000;
+    const bladeGeo = new THREE.ConeGeometry(0.055, 0.14, 3);
+    bladeGeo.translate(0, 0.07, 0);
+    const bladeMat = new THREE.MeshStandardMaterial({
+      color: '#22c55e',
+      roughness: 0.85,
+      metalness: 0.0
+    });
+    const grassMesh = new THREE.InstancedMesh(bladeGeo, bladeMat, grassCount);
+    grassMesh.receiveShadow = true;
+    const dummy = new THREE.Object3D();
+    const gColor = new THREE.Color();
+    let placed = 0;
+    let attempts = 0;
+    while (placed < grassCount && attempts < grassCount * 2) {
+      attempts++;
+      const ang = Math.random() * Math.PI * 2;
+      const rad = Math.sqrt(Math.random()) * 53.5;
+      const gx = Math.sin(ang) * rad;
+      const gz = Math.cos(ang) * rad - 10.0;
+      // Keep pitch strip clear
+      if (Math.abs(gx) < 2.25 && gz > -23.0 && gz < 2.5) continue;
+      dummy.position.set(gx, 0.0, gz);
+      dummy.rotation.set((Math.random() - 0.5) * 0.28, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.28);
+      const s = 0.75 + Math.random() * 0.85;
+      dummy.scale.set(s, 0.7 + Math.random() * 0.9, s);
+      dummy.updateMatrix();
+      grassMesh.setMatrixAt(placed, dummy.matrix);
+      gColor.setHSL(0.32 + (Math.random() - 0.5) * 0.04, 0.62 + Math.random() * 0.18, 0.24 + Math.random() * 0.16);
+      grassMesh.setColorAt(placed, gColor);
+      placed++;
+    }
+    grassMesh.count = placed;
+    grassMesh.instanceMatrix.needsUpdate = true;
+    if (grassMesh.instanceColor) grassMesh.instanceColor.needsUpdate = true;
+    window.stadium.add(grassMesh);
+
     // ── STADIUM BOWL — 3 TIERS with ACTUAL COLORED SEAT ROWS ────────
     const tierConfigs = [
       { innerR: 57, outerR: 65, baseY: 0,    topY: 8,   rows: 12, seatColors: ['#dc2626','#1d4ed8','#dc2626','#f59e0b'] },
@@ -325,31 +363,38 @@ export function createStadium(selectedStadiumVal = 'default', onLoadCallback) {
       window.stadium.add(pillar);
     }
 
-    // ── CROWD PARTICLE LAYER (behind seats for depth) ────────────────
-    const pCount = 8000;
-    const pGeo = new THREE.BufferGeometry();
-    const pos = new Float32Array(pCount * 3);
-    const col = new Float32Array(pCount * 3);
+    // ── 3D INSTANCED STADIUM CROWD (Vibrant Spectators in Tiers) ─────
+    const crowdCount = 4500;
+    const specGeo = new THREE.CapsuleGeometry(0.18, 0.34, 4, 6);
+    const specMat = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.05 });
+    const crowdMesh = new THREE.InstancedMesh(specGeo, specMat, crowdCount);
+    const cDummy = new THREE.Object3D();
+    const cCol = new THREE.Color();
     const cColors = [
-      new THREE.Color('#38bdf8'), new THREE.Color('#ec4899'),
+      new THREE.Color('#38bdf8'), new THREE.Color('#ef4444'),
       new THREE.Color('#eab308'), new THREE.Color('#f97316'),
-      new THREE.Color('#10b981'), new THREE.Color('#f8fafc')
+      new THREE.Color('#10b981'), new THREE.Color('#f8fafc'),
+      new THREE.Color('#1d4ed8')
     ];
-    for (let i = 0; i < pCount; i++) {
+    for (let i = 0; i < crowdCount; i++) {
       const ang = Math.random() * Math.PI * 2;
-      const r   = 57 + Math.random() * 20;
-      pos[i*3]   = Math.sin(ang) * r;
-      pos[i*3+2] = Math.cos(ang) * r - 10.0;
-      pos[i*3+1] = 1 + ((r - 57) / 20) * 20 + Math.random() * 0.4;
-      const c = cColors[Math.floor(Math.random() * cColors.length)];
-      col[i*3] = c.r; col[i*3+1] = c.g; col[i*3+2] = c.b;
+      const tier = Math.floor(Math.random() * 3);
+      const tc = tierConfigs[tier];
+      const t = Math.random();
+      const r = tc.innerR + (tc.outerR - tc.innerR) * t;
+      const y = tc.baseY + (tc.topY - tc.baseY) * t + 1.15;
+      cDummy.position.set(Math.sin(ang) * r, y, Math.cos(ang) * r - 10.0);
+      cDummy.rotation.set(0, ang + Math.PI, 0);
+      const sc = 0.85 + Math.random() * 0.3;
+      cDummy.scale.set(sc, sc, sc);
+      cDummy.updateMatrix();
+      crowdMesh.setMatrixAt(i, cDummy.matrix);
+      cCol.copy(cColors[Math.floor(Math.random() * cColors.length)]);
+      crowdMesh.setColorAt(i, cCol);
     }
-    pGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    pGeo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
-    window.stadium.add(new THREE.Points(pGeo, new THREE.PointsMaterial({
-      size: 0.18, vertexColors: true, transparent: true,
-      opacity: 0.9, blending: THREE.AdditiveBlending
-    })));
+    crowdMesh.instanceMatrix.needsUpdate = true;
+    if (crowdMesh.instanceColor) crowdMesh.instanceColor.needsUpdate = true;
+    window.stadium.add(crowdMesh);
 
     // ── SIGHTSCREENS (Behind wickets at both ends) ───────────────────
     const screenMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.9 });
@@ -631,16 +676,20 @@ export function createPitch() {
   turf.receiveShadow = true;
   window.pitch.add(turf);
 
-  // Wear marks in the middle (rough zone) - Commented out to remove the yellow patch
-  /*
-  const wear = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.0, 3.5),
-    new THREE.MeshStandardMaterial({ color: '#8b6914', roughness: 1.0 })
-  );
-  wear.rotation.x = -Math.PI / 2;
-  wear.position.set(0, 0.002, 2);
-  window.pitch.add(wear);
-  */
+  // Realistic pitch wear & footmark scuffs (good length + crease + bowler landing)
+  const wearMat = new THREE.MeshStandardMaterial({ color: '#9c7b49', roughness: 0.98, transparent: true, opacity: 0.55 });
+  [
+    { x: 0.35, z: 6.5, w: 0.9, h: 2.8 },   // Good length rough
+    { x: -0.45, z: -8.5, w: 0.7, h: 2.4 }, // Bowler follow-through footmarks
+    { x: 0.0, z: 9.8, w: 1.4, h: 1.2 }     // Batting crease scuff
+  ].forEach(w => {
+    const patch = new THREE.Mesh(new THREE.CircleGeometry(w.w * 0.65, 16), wearMat);
+    patch.rotation.x = -Math.PI / 2;
+    patch.scale.set(1, w.h / w.w, 1);
+    patch.position.set(w.x, 0.002, w.z);
+    patch.receiveShadow = true;
+    window.pitch.add(patch);
+  });
 
   // ─── FULL SYMMETRIC CREASE SYSTEM ──────────────────────────────────────────
   // Pitch group is at world (0,0,-10), so local Z = world Z + 10.
@@ -857,18 +906,21 @@ export function createDetailedPlayer(
   const torsoGroup = new THREE.Group();
   torsoGroup.position.set(0, 0.6, 0);
 
-  // Upper Chest (V-shape shoulders width = 0.28)
-  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.18), jerseyMat);
+  // Upper Chest (Smooth rounded athletic torso)
+  const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.125, 0.23, 12), jerseyMat);
+  chest.scale.set(1.0, 1.0, 0.68);
   chest.position.set(0, 0.11, 0);
   sh(chest); torsoGroup.add(chest);
 
-  // Waist (tapering to 0.21)
-  const waist = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.16, 0.15), jerseyMat);
+  // Waist (tapered cylinder)
+  const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.112, 0.16, 12), jerseyMat);
+  waist.scale.set(1.0, 1.0, 0.68);
   waist.position.set(0, -0.08, 0);
   sh(waist); torsoGroup.add(waist);
 
-  // Hips
-  const hips = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.10, 0.15), pantMat);
+  // Hips (rounded)
+  const hips = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.105, 0.11, 12), pantMat);
+  hips.scale.set(1.0, 1.0, 0.7);
   hips.position.set(0, -0.21, 0);
   sh(hips); torsoGroup.add(hips);
 
