@@ -144,6 +144,85 @@
   const savedCamFOV = localStorage.getItem('apex_stars_camera_fov');
   window.baseFOV = savedCamFOV !== null ? parseInt(savedCamFOV) : 65;
 
+  // Steering sensitivity & vibration haptics settings
+  const savedSteerSensi = localStorage.getItem('apex_stars_steer_sensi');
+  window.f1SteeringSensitivity = savedSteerSensi !== null ? parseFloat(savedSteerSensi) : 1.15;
+  const savedVib = localStorage.getItem('apex_stars_vibration');
+  window.f1VibrationEnabled = savedVib !== null ? savedVib === 'true' : true;
+  window._cameraImpactShake = 0.0;
+  window._cameraImpactRoll = 0.0;
+
+  let _lastPhoneVibMs = 0;
+  window.triggerGamepadRumble = function(durationMs = 150, strongMag = 0.6, weakMag = 0.4) {
+    if (window.f1VibrationEnabled === false) return;
+    try {
+      const gps = (typeof navigator.getGamepads === 'function') ? navigator.getGamepads() : [];
+      for (let i = 0; i < gps.length; i++) {
+        const gp = gps[i];
+        if (!gp || !gp.connected) continue;
+        if (gp.vibrationActuator && typeof gp.vibrationActuator.playEffect === 'function') {
+          gp.vibrationActuator.playEffect('dual-rumble', {
+            startDelay: 0,
+            duration: Math.max(20, Math.min(800, durationMs)),
+            strongMagnitude: Math.max(0, Math.min(1, strongMag)),
+            weakMagnitude: Math.max(0, Math.min(1, weakMag))
+          }).catch(() => {});
+        } else if (gp.hapticActuators && gp.hapticActuators[0] && typeof gp.hapticActuators[0].pulse === 'function') {
+          gp.hapticActuators[0].pulse(Math.max(strongMag, weakMag), durationMs).catch(() => {});
+        }
+      }
+    } catch(e) {}
+  };
+
+  window.triggerPhoneVibration = function(pattern = 40) {
+    if (window.f1VibrationEnabled === false) return;
+    const now = performance.now();
+    if (now - _lastPhoneVibMs < 45) return; // avoid flooding socket on continuous kerb/gravel
+    _lastPhoneVibMs = now;
+    try {
+      const sock = window.socket || (window.parent && window.parent.socket);
+      if (sock && sock.connected) {
+        sock.emit('trigger-vibration', { pattern });
+      }
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(pattern);
+      }
+    } catch(e) {}
+  };
+
+  window.triggerF1Impact = function(intensity = 0.5, kind = 'wall') {
+    const clamped = Math.max(0.1, Math.min(1.0, intensity));
+    if (window.cameraShakeSetting !== false) {
+      window._cameraImpactShake = Math.max(window._cameraImpactShake || 0, clamped * 0.42);
+      window._cameraImpactRoll = (Math.random() > 0.5 ? 1 : -1) * clamped * 0.045;
+    }
+    if (window.ApexAudio && typeof window.ApexAudio.playCollisionImpact === 'function') {
+      window.ApexAudio.playCollisionImpact(clamped, kind);
+    }
+    const dur = Math.round(90 + clamped * 260);
+    window.triggerGamepadRumble(dur, Math.min(1.0, 0.35 + clamped * 0.65), Math.min(1.0, 0.2 + clamped * 0.6));
+    if (clamped > 0.55) {
+      window.triggerPhoneVibration([Math.round(60 + clamped * 90), 30, Math.round(80 + clamped * 100)]);
+    } else {
+      window.triggerPhoneVibration(Math.round(30 + clamped * 60));
+    }
+    // Brief visual chassis impact flash for desktop & mobile feedback
+    if (clamped > 0.25) {
+      let flash = document.getElementById('f1-impact-flash');
+      if (!flash) {
+        flash = document.createElement('div');
+        flash.id = 'f1-impact-flash';
+        flash.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:9990;box-shadow:inset 0 0 90px rgba(239,68,68,0.0);transition:box-shadow 0.14s ease-out;';
+        document.body.appendChild(flash);
+      }
+      flash.style.boxShadow = `inset 0 0 ${Math.round(60 + clamped * 80)}px rgba(239,68,68,${(0.25 + clamped * 0.45).toFixed(2)})`;
+      clearTimeout(window._f1ImpactFlashTimer);
+      window._f1ImpactFlashTimer = setTimeout(() => {
+        flash.style.boxShadow = 'inset 0 0 90px rgba(239,68,68,0.0)';
+      }, 120);
+    }
+  };
+
   let isRaceActive = false;
 
   // Pit Stop & Tyre Wear States
@@ -522,10 +601,19 @@
   let lastManualShiftTime = 0;
 
   window.f1ManualUpshift = () => {
-    if (!isRaceActive || isPitStopActive) return;
+    const onStartingGrid = isStartingSequence || window.raceState === 'RACE_GRID_WAIT' || window.raceState === 'RACE_LIGHTS';
+    if ((!isRaceActive && !onStartingGrid) || isPitStopActive) return;
     const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-    if (now - lastManualShiftTime < 250) return;
+    if (now - lastManualShiftTime < 120) return;
     lastManualShiftTime = now;
+
+    if (onStartingGrid) {
+      if (currentGear < 1) {
+        currentGear++;
+        triggerShiftIgnitionCut();
+      }
+      return;
+    }
 
     if (playerKart && playerKart.pitLimiterActive) {
       if (currentGear >= 2) {
@@ -549,10 +637,19 @@
   };
 
   window.f1ManualDownshift = () => {
-    if (!isRaceActive || isPitStopActive) return;
+    const onStartingGrid = isStartingSequence || window.raceState === 'RACE_GRID_WAIT' || window.raceState === 'RACE_LIGHTS';
+    if ((!isRaceActive && !onStartingGrid) || isPitStopActive) return;
     const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-    if (now - lastManualShiftTime < 250) return;
+    if (now - lastManualShiftTime < 120) return;
     lastManualShiftTime = now;
+
+    if (onStartingGrid) {
+      if (currentGear > 0) {
+        currentGear--;
+        triggerShiftIgnitionCut();
+      }
+      return;
+    }
 
     let targetGear = currentGear - 1;
     if (targetGear < -1) targetGear = -1;
@@ -684,16 +781,20 @@
       }
       window._lastCtrlBbDown = !!data.brakeBiasDown;
 
-      // 3. Tactile gear shifts (Strict single-edge detection per press)
-      if (data.gearUp && !window._lastCtrlGearUp) {
-        window.f1ManualUpshift();
+      // 3. Tactile gear shifts (Strict single-edge detection only when gearUp/gearDown field is present)
+      if (data.gearUp !== undefined) {
+        if (data.gearUp && !window._lastCtrlGearUp) {
+          window.f1ManualUpshift();
+        }
+        window._lastCtrlGearUp = !!data.gearUp;
       }
-      window._lastCtrlGearUp = !!data.gearUp;
 
-      if (data.gearDown && !window._lastCtrlGearDown) {
-        window.f1ManualDownshift();
+      if (data.gearDown !== undefined) {
+        if (data.gearDown && !window._lastCtrlGearDown) {
+          window.f1ManualDownshift();
+        }
+        window._lastCtrlGearDown = !!data.gearDown;
       }
-      window._lastCtrlGearDown = !!data.gearDown;
 
       // 4. Utility toggles
       if (data.drs) {
@@ -1623,7 +1724,7 @@
         e.preventDefault();
         e.stopPropagation();
       }
-      handleKey(e.code, true);
+      handleKey(e.code, true, !!e.repeat);
     }, true);
     window.addEventListener('keyup', (e) => {
       if (window.rebindingAction) {
@@ -1841,7 +1942,7 @@
     return binds.includes(code);
   }
 
-  function handleKey(code, isPressed) {
+  function handleKey(code, isPressed, isRepeat = false) {
     // Escape key toggles Settings Overlay (always allowed)
     if (code === 'Escape' && isPressed) {
       if (window.rebindingAction) {
@@ -1898,50 +1999,14 @@
       toggleFullscreen();
     }
 
-    // F1 Sequential Upshift
-    if (isKeyBoundTo(code, 'upshift') && isPressed && isRaceActive && !isPitStopActive) {
-      if (playerKart && playerKart.pitLimiterActive) {
-        if (currentGear >= 2) {
-          showShiftBlockedHUD("PIT ROAD LIMIT: GEAR 2 MAX");
-        } else {
-          currentGear++;
-          triggerShiftIgnitionCut();
-        }
-      } else if (currentGear < 8) {
-        if (currentGear === -1) {
-          currentGear = 0; // Neutral
-          triggerShiftIgnitionCut();
-        } else if (currentGear === 0) {
-          currentGear = 1;
-          triggerShiftIgnitionCut();
-        } else {
-          currentGear++;
-          triggerShiftIgnitionCut();
-        }
-      }
+    // F1 Sequential Upshift (ignore auto-repeat and route through single authoritative shift handler)
+    if (isKeyBoundTo(code, 'upshift') && isPressed && !isRepeat) {
+      window.f1ManualUpshift();
     }
 
-    // F1 Sequential Downshift
-    if (isKeyBoundTo(code, 'downshift') && isPressed && isRaceActive && !isPitStopActive) {
-      let targetGear = currentGear - 1;
-      if (targetGear < -1) targetGear = -1; // clamp to Reverse
-
-      if (targetGear === -1 && playerKart.speed > 1.2) {
-        showShiftBlockedHUD("REVERSE BLOCKED: SPEED TOO HIGH");
-      } else if (targetGear >= 1) {
-        // Overrev / Downshift protection check
-        const estimatedRPM = getRPMForSpeedAndGear(playerKart.speed, targetGear);
-        if (estimatedRPM > 14600) {
-          showShiftBlockedHUD("ECU BLOCKED: OVERREV RISK");
-          gearboxWear = Math.min(100.0, gearboxWear + 5.0); // damage gearbox on overrev attempt!
-        } else {
-          currentGear = targetGear;
-          triggerShiftIgnitionCut();
-        }
-      } else {
-        currentGear = targetGear;
-        triggerShiftIgnitionCut();
-      }
+    // F1 Sequential Downshift (ignore auto-repeat and route through single authoritative shift handler)
+    if (isKeyBoundTo(code, 'downshift') && isPressed && !isRepeat) {
+      window.f1ManualDownshift();
     }
 
     if (isKeyBoundTo(code, 'accelerate')) keys.w = isPressed;

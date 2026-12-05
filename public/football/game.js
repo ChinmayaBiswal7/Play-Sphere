@@ -62,6 +62,10 @@ export function triggerGoalScored(scoringTeam) {
   AudioSynth.playWhistle();
   AudioSynth.playCheer();
   spawnConfetti();
+  if (typeof window.triggerFootballHaptic === 'function') {
+    window.triggerFootballHaptic(320, 0.95, 0.80, [110, 40, 140, 40, 180]);
+  }
+  window.footballCameraShake = Math.max(window.footballCameraShake || 0, 0.35);
 
   const overlay = document.getElementById('goal-overlay');
   if (overlay) overlay.classList.add('active');
@@ -396,6 +400,12 @@ function runCameraFollowLoop() {
   gameState.camera.position.x = THREE.MathUtils.lerp(gameState.camera.position.x, targetLook.x, 0.05);
   gameState.camera.position.y = THREE.MathUtils.lerp(gameState.camera.position.y, targetY, 0.05);
   gameState.camera.position.z = THREE.MathUtils.lerp(gameState.camera.position.z, targetZ, 0.05);
+  if (window.footballCameraShake && window.footballCameraShake > 0.005) {
+    const s = window.footballCameraShake;
+    gameState.camera.position.x += (Math.random() - 0.5) * s;
+    gameState.camera.position.y += (Math.random() - 0.5) * s * 0.7;
+    window.footballCameraShake = Math.max(0, s - 0.03);
+  }
   gameState.camera.lookAt(targetLook);
 }
 
@@ -679,11 +689,15 @@ function initMobileTouchEvents() {
   const jsKnob = document.getElementById('mobile-js-knob');
   
   jsBase.ontouchstart = (e) => {
+    e.preventDefault();
     gameState.touchState.jsActive = true;
     const touch = e.touches[0];
     const rect = jsBase.getBoundingClientRect();
-    gameState.touchState.jsStart.x = rect.left + rect.width / 2;
-    gameState.touchState.jsStart.y = rect.top + rect.height / 2;
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    // Anchor near initial thumb touch (clamped within 12px) for immediate zero-lag drag
+    gameState.touchState.jsStart.x = cx + Math.max(-12, Math.min(12, touch.clientX - cx));
+    gameState.touchState.jsStart.y = cy + Math.max(-12, Math.min(12, touch.clientY - cy));
   };
 
   jsBase.ontouchmove = (e) => {
@@ -693,7 +707,7 @@ function initMobileTouchEvents() {
     
     let dx = touch.clientX - gameState.touchState.jsStart.x;
     let dy = touch.clientY - gameState.touchState.jsStart.y;
-    const maxRadius = 45;
+    const maxRadius = 24;
     
     const dist = Math.sqrt(dx*dx + dy*dy);
     if (dist > maxRadius) {
@@ -881,7 +895,7 @@ function handleKeyboardActionTriggers(e) {
     }
   }
 
-  if (e.code === 'ShiftLeft' || e.code === 'KeyQ') {
+  if (e.code === 'KeyQ') {
     if (gameState.userControlledPlayer && !gameState.userControlledPlayer.isTackling && gameState.userControlledPlayer.tackleCooldown <= 0) {
       gameState.userControlledPlayer.triggerTackle();
     }
@@ -1096,21 +1110,22 @@ function animate() {
             // Low stamina reduces speed factor
             const staminaFactor = 0.72 + (gameState.userControlledPlayer.stamina / 100) * 0.28;
             const currentSpeed = baseSpeed * staminaFactor;
-            
-            gameState.userControlledPlayer.velocity.set(0, 0, 0);
+            const sensi = Math.max(0.5, Math.min(2.0, parseFloat(localStorage.getItem('fb_settings_sensi') || '1.15')));
             
             let moveX = 0;
             let moveZ = 0;
 
-            if (SocketController.phoneConnected && (Math.abs(SocketController.controllerInput.joystickX) > 0.1 || Math.abs(SocketController.controllerInput.joystickY) > 0.1)) {
-              moveX = SocketController.controllerInput.joystickX;
-              moveZ = SocketController.controllerInput.joystickY;
+            if (SocketController.phoneConnected && (Math.abs(SocketController.controllerInput.joystickX) > 0.06 || Math.abs(SocketController.controllerInput.joystickY) > 0.06)) {
+              const jx = SocketController.controllerInput.joystickX;
+              const jz = SocketController.controllerInput.joystickY;
+              moveX = Math.sign(jx) * Math.pow(Math.abs(jx), 1.1) * sensi;
+              moveZ = Math.sign(jz) * Math.pow(Math.abs(jz), 1.1) * sensi;
             } else if (gameState.touchState.jsActive) {
-              moveX = gameState.touchState.joystickDir.x;
-              moveZ = gameState.touchState.joystickDir.y;
-            } else if (typeof gamepadState !== 'undefined' && gamepadState.active && (Math.abs(gamepadState.joystickX) > 0.1 || Math.abs(gamepadState.joystickY) > 0.1)) {
-              moveX = gamepadState.joystickX;
-              moveZ = gamepadState.joystickY;
+              moveX = gameState.touchState.joystickDir.x * sensi;
+              moveZ = gameState.touchState.joystickDir.y * sensi;
+            } else if (typeof gamepadState !== 'undefined' && gamepadState.active && (Math.abs(gamepadState.joystickX) > 0.08 || Math.abs(gamepadState.joystickY) > 0.08)) {
+              moveX = Math.sign(gamepadState.joystickX) * Math.pow(Math.abs(gamepadState.joystickX), 1.15) * sensi;
+              moveZ = Math.sign(gamepadState.joystickY) * Math.pow(Math.abs(gamepadState.joystickY), 1.15) * sensi;
             } else {
               // Keyboard movement
               if (gameState.keys.w || gameState.keys.arrowUp) moveZ = -1;
@@ -1119,22 +1134,27 @@ function animate() {
               if (gameState.keys.d || gameState.keys.arrowRight) moveX = 1;
             }
 
-            gameState.userControlledPlayer.velocity.set(moveX, 0, moveZ);
-            if (!SocketController.phoneConnected && !gameState.touchState.jsActive && !(typeof gamepadState !== 'undefined' && gamepadState.active && (Math.abs(gamepadState.joystickX) > 0.1 || Math.abs(gamepadState.joystickY) > 0.1))) {
-              if (gameState.userControlledPlayer.velocity.lengthSq() > 0) {
-                gameState.userControlledPlayer.velocity.normalize();
-              }
-            }
+            const targetVel = new THREE.Vector3(moveX, 0, moveZ);
+            if (targetVel.length() > 1.0) targetVel.normalize();
+            targetVel.multiplyScalar(currentSpeed);
 
-            gameState.userControlledPlayer.velocity.multiplyScalar(currentSpeed);
+            // Smooth acceleration & momentum inertia instead of instant 1-frame snapping
+            const accelRate = targetVel.lengthSq() > 0.01 ? (10.0 * Math.min(1.5, sensi)) : 12.0;
+            gameState.userControlledPlayer.velocity.lerp(targetVel, Math.min(1.0, dt * accelRate));
             
-            if (gameState.userControlledPlayer.velocity.lengthSq() > 0.01) {
+            if (gameState.userControlledPlayer.velocity.lengthSq() > 0.05) {
               gameState.userControlledPlayer.facingDir.copy(gameState.userControlledPlayer.velocity).normalize();
-              gameState.userControlledPlayer.group.rotation.y = Math.atan2(gameState.userControlledPlayer.facingDir.x, gameState.userControlledPlayer.facingDir.z);
+              const targetRot = Math.atan2(gameState.userControlledPlayer.facingDir.x, gameState.userControlledPlayer.facingDir.z);
+              const curRot = gameState.userControlledPlayer.group.rotation.y;
+              const diff = ((targetRot - curRot + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+              gameState.userControlledPlayer.group.rotation.y = curRot + diff * Math.min(1.0, dt * (11.0 * Math.min(1.4, sensi)));
             }
             gameState.userControlledPlayer.group.position.addScaledVector(gameState.userControlledPlayer.velocity, dt);
+            gameState.userControlledPlayer.group.position.x = THREE.MathUtils.clamp(gameState.userControlledPlayer.group.position.x, -PITCH_LENGTH / 2 - 2.0, PITCH_LENGTH / 2 + 2.0);
+            gameState.userControlledPlayer.group.position.z = THREE.MathUtils.clamp(gameState.userControlledPlayer.group.position.z, -PITCH_WIDTH / 2 - 2.0, PITCH_WIDTH / 2 + 2.0);
 
-            const isPressingTackle = gameState.keys.shift || gameState.keys.q || SocketController.controllerInput.btnSquare || gameState.touchState.btnTackle || (typeof gamepadState !== 'undefined' && gamepadState.btnSquare);
+            // Slide Tackle strictly on Q / Square / Touch Tackle (never hijack Shift Sprint!)
+            const isPressingTackle = gameState.keys.q || SocketController.controllerInput.btnSquare || gameState.touchState.btnTackle || (typeof gamepadState !== 'undefined' && gamepadState.btnSquare);
             if (isPressingTackle && !gameState.userControlledPlayer.isTackling && gameState.userControlledPlayer.tackleCooldown <= 0) {
               gameState.userControlledPlayer.triggerTackle();
             }

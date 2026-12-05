@@ -185,8 +185,9 @@
               const pKart = racerI.isPlayer ? racerI : racerJ;
               carDamage = pKart.damage;
               updateDamageHUD();
-              if (typeof window.triggerGamepadRumble === 'function') {
-                window.triggerGamepadRumble(160, 0.85, 0.6);
+              const hitIntensity = Math.min(1.0, Math.max(0.28, impact / 28.0));
+              if (typeof window.triggerF1Impact === 'function') {
+                window.triggerF1Impact(hitIntensity, 'car');
               }
             }
           }

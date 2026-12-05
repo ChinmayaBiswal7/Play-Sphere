@@ -417,12 +417,7 @@
           setKey('KeyS', data.brake > 0.1);
           setKey('ArrowDown', data.brake > 0.1);
         }
-        if (data.gearUp !== undefined) {
-          setKey('KeyE', !!data.gearUp);
-        }
-        if (data.gearDown !== undefined) {
-          setKey('KeyQ', !!data.gearDown);
-        }
+        // Note: gearUp / gearDown are handled once by F1's socket controller-input listener (avoid synthetic KeyE/KeyQ double-shift)
         if (data.drs !== undefined) {
           setKey('ShiftLeft', !!data.drs);
         }

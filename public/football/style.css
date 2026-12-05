@@ -1410,18 +1410,19 @@ body, html {
 }
 
 .touch-joystick-base {
-  width: 100px;
-  height: 100px;
+  width: 82px;
+  height: 82px;
   background: rgba(255,255,255,0.06);
   border: 2.5px solid rgba(255,255,255,0.22);
   border-radius: 50%;
   position: relative;
   pointer-events: auto;
+  touch-action: none;
 }
 
 .touch-joystick-knob {
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
   background: linear-gradient(135deg, #a855f7 0%, #6366f1 100%);
   border: 2px solid rgba(255,255,255,0.6);
   border-radius: 50%;
@@ -1430,6 +1431,7 @@ body, html {
   left: 50%;
   transform: translate(-50%, -50%);
   box-shadow: 0 4px 12px rgba(0,0,0,0.5), var(--glow-purple);
+  pointer-events: none;
 }
 
 .mobile-buttons-zone {

@@ -175,11 +175,19 @@
       camera.updateProjectionMatrix();
     }
  
-    // Camera shake toggle at high speeds
+    // Camera shake toggle at high speeds + collision/kerb impact jolt
+    const dtCam = window._lastFrameDelta || 0.016;
     if (window.cameraShakeSetting !== false && Math.abs(playerKart.speed) > 28.0) {
       const shakeAmt = (Math.random() - 0.5) * 0.04 * speedRatio;
       camera.position.x += shakeAmt;
       camera.position.y += shakeAmt;
+    }
+    if (window._cameraImpactShake && window._cameraImpactShake > 0.002) {
+      const imp = window._cameraImpactShake;
+      camera.position.x += (Math.random() - 0.5) * imp;
+      camera.position.y += (Math.random() - 0.5) * imp * 0.75;
+      camera.position.z += (Math.random() - 0.5) * imp * 0.5;
+      window._cameraImpactShake = Math.max(0, imp - dtCam * 1.8);
     }
  
     if (isTcam) {
@@ -190,6 +198,10 @@
       // Chase camera looks directly ahead through the car
       const targetLookAt = pPos.clone().add(carForward.clone().multiplyScalar(6.0)).add(new THREE.Vector3(0, 0.6, 0));
       camera.lookAt(targetLookAt);
+    }
+    if (window._cameraImpactRoll && Math.abs(window._cameraImpactRoll) > 0.0005) {
+      camera.rotation.z += window._cameraImpactRoll;
+      window._cameraImpactRoll *= Math.exp(-10.0 * dtCam);
     }
   }
 

@@ -250,8 +250,18 @@ function addGoalNet(group, xDir, depth) {
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  group.add(new THREE.LineSegments(geo, lineMat));
+  const netMesh = new THREE.LineSegments(geo, lineMat);
+  if (!window.footballGoalNets) window.footballGoalNets = [];
+  window.footballGoalNets.push({ mesh: netMesh, side: xDir, ripple: 0 });
+  group.add(netMesh);
 }
+
+window.triggerGoalNetRipple = function(side) {
+  if (!window.footballGoalNets) return;
+  window.footballGoalNets.forEach(n => {
+    if (n.side === side) n.ripple = 1.0;
+  });
+};
 
 export function createGoalPost(scene, xPos) {
   const goalGroup = new THREE.Group();
@@ -450,6 +460,52 @@ export function updateVFXParticles(dt) {
       c.mesh.rotation.y += c.rotSpeed * dt;
     }
   });
+
+  // Update dynamic ball contact shadow based on ball height
+  if (window.footballBallShadow && gameState.ballMesh) {
+    const bp = gameState.ballMesh.position;
+    const h = Math.max(0, bp.y - (gameState.ballRadius || 0.34));
+    window.footballBallShadow.position.set(bp.x, 0.025, bp.z);
+    const scale = Math.max(0.45, 1.0 - h * 0.08);
+    window.footballBallShadow.scale.set(scale, scale, 1);
+    window.footballBallShadow.material.opacity = Math.max(0.10, 0.42 - h * 0.04);
+  }
+
+  // Update goal net ripple decay
+  if (window.footballGoalNets) {
+    const nowT = performance.now() * 0.018;
+    window.footballGoalNets.forEach(n => {
+      if (n.ripple > 0.005) {
+        n.mesh.scale.x = 1.0 + Math.sin(nowT) * 0.10 * n.ripple;
+        n.mesh.position.x = n.side * Math.abs(Math.sin(nowT * 0.5)) * 0.14 * n.ripple;
+        n.ripple = Math.max(0, n.ripple - dt * 1.4);
+      } else {
+        n.mesh.scale.x = 1.0;
+        n.mesh.position.x = 0;
+      }
+    });
+  }
+}
+
+function createTurfBumpTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const imgData = ctx.createImageData(256, 256);
+  for (let i = 0; i < imgData.data.length; i += 4) {
+    const v = 90 + Math.floor(Math.random() * 140);
+    imgData.data[i] = v;
+    imgData.data[i + 1] = v;
+    imgData.data[i + 2] = v;
+    imgData.data[i + 3] = 255;
+  }
+  ctx.putImageData(imgData, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(36, 24);
+  return tex;
 }
 
 /* ─── ENGINE INIT ────────────────────────────────────────────────────────────── */
@@ -521,7 +577,13 @@ export function initEngine3D() {
   pitchTexture.wrapS = THREE.RepeatWrapping;
   pitchTexture.wrapT = THREE.RepeatWrapping;
   pitchTexture.repeat.set(1, 1);
-  const pitchMaterial = new THREE.MeshStandardMaterial({ map: pitchTexture, roughness: 0.78, metalness: 0.01 });
+  const pitchMaterial = new THREE.MeshStandardMaterial({
+    map: pitchTexture,
+    bumpMap: createTurfBumpTexture(),
+    bumpScale: 0.04,
+    roughness: 0.80,
+    metalness: 0.01
+  });
   const pitchFloor = new THREE.Mesh(pitchGeo, pitchMaterial);
   pitchFloor.rotation.x = -Math.PI / 2;
   pitchFloor.receiveShadow = true;
@@ -569,6 +631,16 @@ export function initEngine3D() {
   gameState.ballMesh.position.set(0, gameState.ballRadius, 0);
   gameState.ballMesh.castShadow = true;
   gameState.scene.add(gameState.ballMesh);
+
+  // Dynamic ball ground contact shadow
+  const bShadow = new THREE.Mesh(
+    new THREE.CircleGeometry(gameState.ballRadius * 1.15, 16),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.42, depthWrite: false })
+  );
+  bShadow.rotation.x = -Math.PI / 2;
+  bShadow.position.set(0, 0.025, 0);
+  window.footballBallShadow = bShadow;
+  gameState.scene.add(bShadow);
 
   // Ball trail
   const trailMat = new THREE.LineBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.8, linewidth: 3 });

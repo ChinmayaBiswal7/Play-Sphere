@@ -161,7 +161,47 @@ export const AudioSynth = {
   },
 
   playClick() {
-    this.playPost();
+    if (!this.ctx || !this.enabled) return;
+    try {
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(580, now);
+      osc.frequency.exponentialRampToValueAtTime(280, now + 0.045);
+      gain.gain.setValueAtTime(0.12 * this.sfxVolume, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+      osc.connect(gain);
+      gain.connect(this.getDestination());
+      osc.start(now);
+      osc.stop(now + 0.05);
+    } catch (e) {}
+  },
+
+  playTackle() {
+    if (!this.ctx || !this.enabled) return;
+    try {
+      const dur = 0.22;
+      const len = Math.floor(this.ctx.sampleRate * dur);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.4));
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 420;
+      filter.Q.value = 0.9;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.35 * this.sfxVolume, this.ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + dur);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.getDestination());
+      src.start();
+    } catch (e) {}
   },
 
   stopAll() {
@@ -171,3 +211,38 @@ export const AudioSynth = {
     this.activeSources = [];
   }
 };
+
+let _lastFbVibMs = 0;
+export function triggerFootballHaptic(durationMs = 100, strongMag = 0.5, weakMag = 0.3, phonePattern = null) {
+  if (localStorage.getItem('fb_settings_vibrate') === 'false') return;
+  try {
+    const gps = (typeof navigator !== 'undefined' && navigator.getGamepads) ? navigator.getGamepads() : [];
+    for (let i = 0; i < gps.length; i++) {
+      const gp = gps[i];
+      if (!gp || !gp.connected) continue;
+      if (gp.vibrationActuator && typeof gp.vibrationActuator.playEffect === 'function') {
+        gp.vibrationActuator.playEffect('dual-rumble', {
+          startDelay: 0,
+          duration: Math.max(20, Math.min(600, durationMs)),
+          strongMagnitude: Math.max(0, Math.min(1, strongMag)),
+          weakMagnitude: Math.max(0, Math.min(1, weakMag))
+        }).catch(() => {});
+      }
+    }
+  } catch (e) {}
+
+  const now = performance.now();
+  if (now - _lastFbVibMs < 50) return;
+  _lastFbVibMs = now;
+  const pattern = phonePattern || durationMs;
+  try {
+    const sock = window.socket || (window.parent && window.parent.socket);
+    if (sock && sock.connected) {
+      sock.emit('trigger-vibration', { pattern });
+    }
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(pattern);
+    }
+  } catch (e) {}
+}
+window.triggerFootballHaptic = triggerFootballHaptic;

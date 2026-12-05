@@ -7,6 +7,81 @@ import { AudioSynth } from './audio.js';
 import { spawnKickFlash, spawnGrassPuff } from './stadium.js';
 import { triggerGoalScored, triggerSetPiece } from './game.js';
 
+// ── CANNON.JS RIGID-BODY FOOTBALL ENGINE ────────────────────────────────────────
+let cannonWorld = null;
+let cannonBallBody = null;
+
+function ensurePhysicsWorld() {
+  if (cannonWorld && cannonBallBody) return true;
+  if (typeof CANNON === 'undefined' || !gameState.ballMesh) return false;
+
+  cannonWorld = new CANNON.World();
+  cannonWorld.gravity.set(0, -9.81 * 1.35, 0);
+  cannonWorld.broadphase = new CANNON.SAPBroadphase(cannonWorld);
+  cannonWorld.solver.iterations = 8;
+
+  const turfMat = new CANNON.Material('turf');
+  const ballMat = new CANNON.Material('ball');
+  const postMat = new CANNON.Material('post');
+
+  cannonWorld.addContactMaterial(new CANNON.ContactMaterial(ballMat, turfMat, {
+    friction: 0.35,
+    restitution: 0.56
+  }));
+  cannonWorld.addContactMaterial(new CANNON.ContactMaterial(ballMat, postMat, {
+    friction: 0.15,
+    restitution: 0.78
+  }));
+
+  // Pitch ground plane
+  const groundBody = new CANNON.Body({ mass: 0, material: turfMat });
+  groundBody.addShape(new CANNON.Plane());
+  groundBody.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
+  cannonWorld.addBody(groundBody);
+
+  // Rigid goalposts & crossbars at both ends
+  const postR = 0.20;
+  [-PITCH_LENGTH / 2, PITCH_LENGTH / 2].forEach((gx) => {
+    [-GOAL_WIDTH / 2, GOAL_WIDTH / 2].forEach((gz) => {
+      const post = new CANNON.Body({ mass: 0, material: postMat });
+      post.addShape(new CANNON.Box(new CANNON.Vec3(postR, GOAL_HEIGHT / 2, postR)));
+      post.position.set(gx, GOAL_HEIGHT / 2, gz);
+      post.isGoalPost = true;
+      cannonWorld.addBody(post);
+    });
+    const crossbar = new CANNON.Body({ mass: 0, material: postMat });
+    crossbar.addShape(new CANNON.Box(new CANNON.Vec3(postR, postR, GOAL_WIDTH / 2)));
+    crossbar.position.set(gx, GOAL_HEIGHT, 0);
+    crossbar.isGoalPost = true;
+    cannonWorld.addBody(crossbar);
+  });
+
+  // FIFA regulation 0.43 kg match ball rigid body
+  cannonBallBody = new CANNON.Body({
+    mass: 0.43,
+    shape: new CANNON.Sphere(gameState.ballRadius || 0.34),
+    material: ballMat,
+    linearDamping: 0.08,
+    angularDamping: 0.25
+  });
+  cannonBallBody.position.set(0, gameState.ballRadius || 0.34, 0);
+  cannonBallBody.addEventListener('collide', (e) => {
+    if (e.body && e.body.isGoalPost) {
+      AudioSynth.playPost();
+      window.footballCameraShake = Math.max(window.footballCameraShake || 0, 0.45);
+      if (typeof window.triggerFootballHaptic === 'function') {
+        window.triggerFootballHaptic(220, 0.90, 0.65, [90, 30, 80]);
+      }
+    } else if (Math.abs(cannonBallBody.velocity.y) > 2.2) {
+      AudioSynth.playKick();
+    }
+  });
+  cannonWorld.addBody(cannonBallBody);
+  gameState.cannonWorld = cannonWorld;
+  gameState.cannonBallBody = cannonBallBody;
+  return true;
+}
+
 export function kickBall(directionVec, force, spinVec = null) {
   AudioSynth.playKick();
   spawnKickFlash(gameState.ballMesh.position);
@@ -14,6 +89,9 @@ export function kickBall(directionVec, force, spinVec = null) {
   if (gameState.ballDribbler) {
     gameState.lastTouchTeam = gameState.ballDribbler.team;
     gameState.lastTouchPlayer = gameState.ballDribbler;
+    if (typeof gameState.ballDribbler.triggerKick === 'function') {
+      gameState.ballDribbler.triggerKick(force / 22.0);
+    }
   }
   gameState.ballVelocity.copy(directionVec).multiplyScalar(force);
   gameState.ballDribbler = null;
@@ -26,6 +104,25 @@ export function kickBall(directionVec, force, spinVec = null) {
   } else {
     gameState.ballSpin.set(0, 0, 0);
   }
+
+  if (ensurePhysicsWorld()) {
+    const bp = gameState.ballMesh.position;
+    cannonBallBody.position.set(bp.x, Math.max(gameState.ballRadius, bp.y), bp.z);
+    cannonBallBody.velocity.set(gameState.ballVelocity.x, gameState.ballVelocity.y, gameState.ballVelocity.z);
+    cannonBallBody.angularVelocity.set(
+      gameState.ballSpin.x * 2.5,
+      gameState.ballSpin.y * 2.5,
+      gameState.ballSpin.z * 2.5
+    );
+  }
+
+  if (force > 24.0) {
+    window.footballCameraShake = Math.max(window.footballCameraShake || 0, 0.22);
+  }
+  if (typeof window.triggerFootballHaptic === 'function') {
+    const kickRatio = Math.min(1.0, Math.max(0.25, force / 32.0));
+    window.triggerFootballHaptic(Math.round(45 + kickRatio * 115), 0.3 + kickRatio * 0.6, 0.2 + kickRatio * 0.4, Math.round(25 + kickRatio * 45));
+  }
 }
 
 export function updateBallPhysics(dt) {
@@ -34,119 +131,105 @@ export function updateBallPhysics(dt) {
     gameState.ballSpin = new THREE.Vector3();
   }
 
-  // ── DRIBBLER BALL-LOCK: ball always sticks to carrier unless kicked ──
-  // This fixes the "ball left behind on sprint" bug completely
+  const hasCannon = ensurePhysicsWorld();
+
+  // ── DRIBBLER BALL-CONTROL: smooth tap-ahead dribble in stride ──
   if (gameState.ballDribbler && !gameState.ballDribbler.isTackling && !gameState.ballDribbler.isStumbling) {
     const dribbler = gameState.ballDribbler;
     if (dribbler.isGoalkeeper && dribbler.isHoldingBall) {
-      const forwardOffset = new THREE.Vector3(0, 0, 0.38).applyQuaternion(dribbler.group.quaternion);
+      const forwardOffset = new THREE.Vector3(0, 0, 0.42).applyQuaternion(dribbler.group.quaternion);
       gameState.ballMesh.position.copy(dribbler.group.position).add(forwardOffset);
-      gameState.ballMesh.position.y = 1.25; // chest/hand height
+      gameState.ballMesh.position.y = 1.25;
       gameState.ballVelocity.set(0, 0, 0);
     } else {
+      const speed = dribbler.velocity ? dribbler.velocity.length() : 0;
       const isCloseDribble = dribbler.isDribbling;
-      const offset = isCloseDribble ? 0.35 : 0.52;
+      // Sprinting pushes the ball slightly ahead with rhythmic foot-tap spacing
+      const strideTap = speed > 1.0 ? Math.max(0, Math.sin((dribbler.animTime || 0) * 2.0)) * 0.14 : 0;
+      const offset = (isCloseDribble ? 0.42 : 0.62) + strideTap;
       const forwardOffset = new THREE.Vector3(0, 0, offset).applyQuaternion(dribbler.group.quaternion);
-      gameState.ballMesh.position.copy(dribbler.group.position).add(forwardOffset);
+      const targetPos = dribbler.group.position.clone().add(forwardOffset);
+      targetPos.y = gameState.ballRadius;
+
+      gameState.ballMesh.position.lerp(targetPos, Math.min(1.0, dt * 26.0));
       gameState.ballMesh.position.y = gameState.ballRadius;
       gameState.ballVelocity.set(0, 0, 0);
+
+      if (speed > 0.5) {
+        gameState.ballMesh.rotation.x += speed * dt * 2.1;
+      }
     }
-    // Spin ball to match movement direction for visual dribble effect
-    const speed = dribbler.velocity ? dribbler.velocity.length() : 0;
-    if (gameState.ballMesh && speed > 0.5) {
-      gameState.ballMesh.rotation.x += speed * dt * 1.8;
+
+    if (hasCannon) {
+      const bp = gameState.ballMesh.position;
+      cannonBallBody.position.set(bp.x, bp.y, bp.z);
+      cannonBallBody.velocity.set(0, 0, 0);
+      cannonBallBody.angularVelocity.set(0, 0, 0);
     }
-    return; // ball physics done for this frame
+    return;
   }
 
-  // Apply curve Magnus effect if ball is in flight
-  if (gameState.ballMesh.position.y > gameState.ballRadius) {
-    gameState.ballVelocity.y -= 9.81 * 1.4 * dt; 
-    
-    const magnus = new THREE.Vector3().crossVectors(gameState.ballSpin, gameState.ballVelocity).multiplyScalar(0.065);
-    gameState.ballVelocity.addScaledVector(magnus, dt);
-  } else {
-    const rollFriction = 1.6 * dt; // Increased friction - ball slows faster on ground
-    gameState.ballVelocity.x *= (1 - rollFriction);
-    gameState.ballVelocity.z *= (1 - rollFriction);
-    
-    // Friction on ground slows down spin
-    gameState.ballSpin.multiplyScalar(1 - 3.0 * dt);
-
-    if (gameState.ballVelocity.lengthSq() < 0.05) {
-      gameState.ballVelocity.set(0, 0, 0);
+  if (hasCannon) {
+    // Sync Cannon body if external code (e.g., kickoff/reset/setpiece) moved ballMesh
+    const bp = gameState.ballMesh.position;
+    const cp = cannonBallBody.position;
+    if (Math.abs(bp.x - cp.x) > 0.35 || Math.abs(bp.z - cp.z) > 0.35 || Math.abs(bp.y - cp.y) > 0.5) {
+      cannonBallBody.position.set(bp.x, Math.max(gameState.ballRadius, bp.y), bp.z);
+      cannonBallBody.velocity.set(gameState.ballVelocity.x, gameState.ballVelocity.y, gameState.ballVelocity.z);
     }
-  }
 
-  // Decay spin over time
-  gameState.ballSpin.multiplyScalar(1 - 0.75 * dt);
-
-  // Air drag - increased for more realistic deceleration
-  gameState.ballVelocity.multiplyScalar(1 - (0.08 * dt));
-  gameState.ballMesh.position.addScaledVector(gameState.ballVelocity, dt);
-
-  // Ball visual rotation
-  if (gameState.ballVelocity.lengthSq() > 0.01) {
-    gameState.ballMesh.rotation.x += gameState.ballVelocity.z * dt * 1.8;
-    gameState.ballMesh.rotation.z -= gameState.ballVelocity.x * dt * 1.8;
-  }
-
-  // Field rebound
-  if (gameState.ballMesh.position.y <= gameState.ballRadius) {
-    gameState.ballMesh.position.y = gameState.ballRadius;
-    if (Math.abs(gameState.ballVelocity.y) > 1.5) {
-      gameState.ballVelocity.y = -gameState.ballVelocity.y * 0.52; 
-      AudioSynth.playKick();
+    // Magnus curve force in flight (real spinning swerve)
+    if (cannonBallBody.position.y > gameState.ballRadius + 0.04) {
+      const velVec = new THREE.Vector3(cannonBallBody.velocity.x, cannonBallBody.velocity.y, cannonBallBody.velocity.z);
+      const magnus = new THREE.Vector3().crossVectors(gameState.ballSpin, velVec).multiplyScalar(0.052);
+      cannonBallBody.applyForce(new CANNON.Vec3(magnus.x, magnus.y, magnus.z), cannonBallBody.position);
     } else {
-      gameState.ballVelocity.y = 0;
+      // Grass rolling deceleration
+      const rollDrag = Math.max(0, 1.0 - 1.55 * dt);
+      cannonBallBody.velocity.x *= rollDrag;
+      cannonBallBody.velocity.z *= rollDrag;
+      gameState.ballSpin.multiplyScalar(Math.max(0, 1 - 3.0 * dt));
+      if (cannonBallBody.velocity.lengthSquared() < 0.04) {
+        cannonBallBody.velocity.set(0, 0, 0);
+      }
+    }
+
+    cannonWorld.step(1 / 60, Math.min(dt, 0.05), 3);
+
+    // Goal-net soft absorption when ball enters goal cage
+    if (Math.abs(cannonBallBody.position.x) > PITCH_LENGTH / 2 &&
+        Math.abs(cannonBallBody.position.z) < GOAL_WIDTH / 2 &&
+        cannonBallBody.position.y < GOAL_HEIGHT) {
+      cannonBallBody.velocity.x *= 0.86;
+      cannonBallBody.velocity.z *= 0.86;
+      if (typeof window.triggerGoalNetRipple === 'function') {
+        window.triggerGoalNetRipple(cannonBallBody.position.x > 0 ? 1 : -1);
+      }
+    }
+
+    gameState.ballSpin.multiplyScalar(Math.max(0, 1 - 0.75 * dt));
+    gameState.ballMesh.position.set(cannonBallBody.position.x, cannonBallBody.position.y, cannonBallBody.position.z);
+    gameState.ballMesh.quaternion.set(cannonBallBody.quaternion.x, cannonBallBody.quaternion.y, cannonBallBody.quaternion.z, cannonBallBody.quaternion.w);
+    gameState.ballVelocity.set(cannonBallBody.velocity.x, cannonBallBody.velocity.y, cannonBallBody.velocity.z);
+  } else {
+    // Fallback if Cannon not loaded
+    if (gameState.ballMesh.position.y > gameState.ballRadius) {
+      gameState.ballVelocity.y -= 9.81 * 1.35 * dt;
+      const magnus = new THREE.Vector3().crossVectors(gameState.ballSpin, gameState.ballVelocity).multiplyScalar(0.065);
+      gameState.ballVelocity.addScaledVector(magnus, dt);
+    } else {
+      const rollFriction = 1.6 * dt;
+      gameState.ballVelocity.x *= (1 - rollFriction);
+      gameState.ballVelocity.z *= (1 - rollFriction);
+    }
+    gameState.ballMesh.position.addScaledVector(gameState.ballVelocity, dt);
+    if (gameState.ballMesh.position.y <= gameState.ballRadius) {
+      gameState.ballMesh.position.y = gameState.ballRadius;
+      gameState.ballVelocity.y = Math.abs(gameState.ballVelocity.y) > 1.5 ? -gameState.ballVelocity.y * 0.52 : 0;
     }
   }
 
-  // Goalpost collisions (correct cylinder physics)
-  const checkPostBounces = (goalX) => {
-    const postRadius = 0.22;
-    const ballPos = gameState.ballMesh.position;
-    
-    // Only check if ball is below crossbar height
-    if (ballPos.y <= GOAL_HEIGHT + gameState.ballRadius) {
-      const ballXZ = new THREE.Vector2(ballPos.x, ballPos.z);
-
-      // Left post (z = -GOAL_WIDTH/2)
-      const leftPostXZ = new THREE.Vector2(goalX, -GOAL_WIDTH/2);
-      const distL = ballXZ.distanceTo(leftPostXZ);
-      if (distL < (gameState.ballRadius + postRadius)) {
-        const normal = new THREE.Vector3(ballPos.x - goalX, 0, ballPos.z - (-GOAL_WIDTH/2)).normalize();
-        ballPos.x = goalX + normal.x * (gameState.ballRadius + postRadius + 0.02);
-        ballPos.z = -GOAL_WIDTH/2 + normal.z * (gameState.ballRadius + postRadius + 0.02);
-        gameState.ballVelocity.reflect(normal).multiplyScalar(0.72);
-        AudioSynth.playPost();
-      }
-      
-      // Right post (z = GOAL_WIDTH/2)
-      const rightPostXZ = new THREE.Vector2(goalX, GOAL_WIDTH/2);
-      const distR = ballXZ.distanceTo(rightPostXZ);
-      if (distR < (gameState.ballRadius + postRadius)) {
-        const normal = new THREE.Vector3(ballPos.x - goalX, 0, ballPos.z - (GOAL_WIDTH/2)).normalize();
-        ballPos.x = goalX + normal.x * (gameState.ballRadius + postRadius + 0.02);
-        ballPos.z = GOAL_WIDTH/2 + normal.z * (gameState.ballRadius + postRadius + 0.02);
-        gameState.ballVelocity.reflect(normal).multiplyScalar(0.72);
-        AudioSynth.playPost();
-      }
-    }
-
-    // Crossbar collision (horizontal cylinder check)
-    if (Math.abs(ballPos.x - goalX) < 0.6 &&
-        ballPos.y >= (GOAL_HEIGHT - 0.3) && ballPos.y <= (GOAL_HEIGHT + 0.3) &&
-        Math.abs(ballPos.z) <= (GOAL_WIDTH / 2)) {
-      gameState.ballVelocity.y = -Math.abs(gameState.ballVelocity.y) * 0.72;
-      gameState.ballVelocity.x = -gameState.ballVelocity.x * 0.5;
-      AudioSynth.playPost();
-    }
-  };
-  checkPostBounces(-PITCH_LENGTH / 2);
-  checkPostBounces(PITCH_LENGTH / 2);
-
-  // Goal logic
+  // Goal & Out-of-bounds checks (unchanged)
   if (Math.abs(gameState.ballMesh.position.x) > PITCH_LENGTH / 2) {
     if (Math.abs(gameState.ballMesh.position.z) < GOAL_WIDTH / 2 && gameState.ballMesh.position.y < GOAL_HEIGHT) {
       if (!gameState.isGoalScoringPause) {
@@ -285,7 +368,12 @@ export function handleDribblingAndTackling(dt) {
           if (pl.team === TEAMS.RED) {
             gameState.userControlledPlayer = pl;
           }
-          AudioSynth.playKick();
+          if (typeof AudioSynth.playTackle === 'function') AudioSynth.playTackle();
+          else AudioSynth.playKick();
+          if (typeof window.triggerFootballHaptic === 'function') {
+            window.triggerFootballHaptic(110, 0.60, 0.40, 55);
+          }
+          window.footballCameraShake = Math.max(window.footballCameraShake || 0, 0.16);
           pl.tackleCooldown = 0.8;
           pl.isTackling = false;
         } else if (dist < 1.35) {
@@ -293,6 +381,10 @@ export function handleDribblingAndTackling(dt) {
           pl.isTackling = false;
           if (Math.random() < 0.20) {
             pl.tackleCooldown = 1.8;
+            if (typeof window.triggerFootballHaptic === 'function') {
+              window.triggerFootballHaptic(240, 0.85, 0.65, [80, 30, 100]);
+            }
+            window.footballCameraShake = Math.max(window.footballCameraShake || 0, 0.30);
             triggerFoulEvent(pl, carrier);
           } else {
             // Clean miss - no foul!
@@ -306,6 +398,7 @@ export function handleDribblingAndTackling(dt) {
   // Goalkeepers AI tracking
   [gameState.userGoalKeeper, gameState.opponentGoalKeeper].forEach(gk => {
     if (!gk) return;
+    gk.update(dt, false);
 
     // 1. If currently holding the ball, stand still and tick timer
     if (gk.isHoldingBall) {
@@ -363,33 +456,23 @@ export function handleDribblingAndTackling(dt) {
     // Dive save AI
     const isShotIncoming = gameState.ballVelocity.length() > 6.0 && Math.sign(gameState.ballVelocity.x) === (gk.team === TEAMS.RED ? -1 : 1);
     
-    if (distToBall < 3.8 && isShotIncoming) {
+    if (distToBall < 3.8 && isShotIncoming && !gk.isDiving) {
       const diveLeft = (gameState.ballMesh.position.z < gk.group.position.z);
-      if (diveLeft) {
-        gk.leftArm.rotation.z = Math.PI / 1.8;
-        gk.torso.rotation.z = 0.6;
-        gk.leftLeg.rotation.z = 0.3;
-      } else {
-        gk.rightArm.rotation.z = -Math.PI / 1.8;
-        gk.torso.rotation.z = -0.6;
-        gk.rightLeg.rotation.z = -0.3;
+      if (typeof gk.triggerDive === 'function') {
+        gk.triggerDive(diveLeft ? 1 : -1);
       }
       
-      // Deflect
-      gameState.ballVelocity.x = -gameState.ballVelocity.x * 0.38;
+      // Deflect cleanly in Cannon + gameState
+      gameState.ballVelocity.x = -gameState.ballVelocity.x * 0.42;
       gameState.ballVelocity.z += (Math.random() - 0.5) * 9.5;
-      gameState.ballVelocity.y = 2.5 + Math.random() * 2.5;
+      gameState.ballVelocity.y = 2.6 + Math.random() * 2.5;
+      if (cannonBallBody) {
+        cannonBallBody.velocity.set(gameState.ballVelocity.x, gameState.ballVelocity.y, gameState.ballVelocity.z);
+      }
       
       AudioSynth.playKick();
       spawnGrassPuff(gk.group.position);
-      
-      setTimeout(() => {
-        gk.leftArm.rotation.z = 0.08;
-        gk.rightArm.rotation.z = -0.08;
-        gk.torso.rotation.z = 0;
-        gk.leftLeg.rotation.z = 0;
-        gk.rightLeg.rotation.z = 0;
-      }, 700);
+      window.footballCameraShake = Math.max(window.footballCameraShake || 0, 0.18);
     }
   });
 
@@ -447,6 +530,9 @@ export function handleDribblingAndTackling(dt) {
         if (gameState.ballVelocity.length() > 10.0) {
           const cushion = pl.isDribbling ? 0.08 : 0.32;
           gameState.ballVelocity.multiplyScalar(cushion);
+          if (cannonBallBody) {
+            cannonBallBody.velocity.set(gameState.ballVelocity.x, gameState.ballVelocity.y, gameState.ballVelocity.z);
+          }
           pl.stamina = Math.max(0, pl.stamina - 2.0);
           pl.kickCooldown = 0.18;
         } else {

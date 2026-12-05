@@ -39,7 +39,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800;900&family=Outfit:wght@500;700;900&display=swap" rel="stylesheet">
 
   <!-- Core Controller Stylesheet -->
-  <link rel="stylesheet" href="/controller.css?v=120">
+  <link rel="stylesheet" href="/controller.css?v=121">
 
   <!-- Embedded Formula 1 Steering Wheel Cockpit Styles (Zero-Cache Shield) -->
   <style id="f1-cockpit-styles">
@@ -274,12 +274,12 @@
     }
 
     .f1-thumbstick-base {
-      width: 126px;
-      height: 126px;
+      width: 94px;
+      height: 94px;
       border-radius: 50%;
       background: radial-gradient(circle at 35% 35%, #1e293b 0%, #090d16 80%);
-      border: 2.5px solid rgba(6, 182, 212, 0.4);
-      box-shadow: inset 0 0 18px rgba(0,0,0,0.95), 0 0 14px rgba(6, 182, 212, 0.25);
+      border: 2.5px solid rgba(6, 182, 212, 0.45);
+      box-shadow: inset 0 0 14px rgba(0,0,0,0.95), 0 0 12px rgba(6, 182, 212, 0.25);
       position: relative;
       touch-action: none;
       display: flex;
@@ -304,8 +304,8 @@
     }
 
     .f1-thumbstick-knob {
-      width: 56px;
-      height: 56px;
+      width: 46px;
+      height: 46px;
       border-radius: 50%;
       background: radial-gradient(circle at 35% 35%, #334155 0%, #0f172a 100%);
       border: 2px solid #06b6d4;
@@ -316,7 +316,10 @@
       position: absolute;
       touch-action: none;
       pointer-events: none;
-      transition: transform 0.04s ease-out;
+      transition: transform 0.1s ease-out;
+    }
+    .f1-thumbstick-knob.active {
+      transition: none;
     }
     .f1-knob-icon {
       font-size: 1.25rem;
@@ -868,6 +871,6 @@
   </div>
 
   <!-- Gamepad Client Script -->
-  <script src="/controller.js?v=135"></script>
+  <script src="/controller.js?v=138"></script>
 </body>
 </html>

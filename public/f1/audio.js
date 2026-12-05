@@ -504,6 +504,54 @@ class ApexAudioEngine {
       osc.stop(now + 0.42);
     } catch(e) {}
   }
+
+  // Carbon/barrier collision thud & crunch SFX
+  playCollisionImpact(intensity = 0.6, kind = 'wall') {
+    this.resume();
+    if (!this.ctx) return;
+    try {
+      const now = this.ctx.currentTime;
+      const clamped = Math.max(0.15, Math.min(1.0, intensity));
+
+      // Low-end chassis thud
+      const subOsc = this.ctx.createOscillator();
+      const subGain = this.ctx.createGain();
+      subOsc.type = 'sine';
+      subOsc.frequency.setValueAtTime(kind === 'car' ? 115 : 85, now);
+      subOsc.frequency.exponentialRampToValueAtTime(28, now + 0.22);
+      subGain.gain.setValueAtTime(0.28 * clamped, now);
+      subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      subOsc.connect(subGain);
+      subGain.connect(this.compressor);
+      subOsc.start(now);
+      subOsc.stop(now + 0.25);
+
+      // Filtered noise crunch
+      const dur = 0.18 + 0.14 * clamped;
+      const sampleCount = Math.floor(this.ctx.sampleRate * dur);
+      const buf = this.ctx.createBuffer(1, sampleCount, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < sampleCount; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sampleCount * 0.35));
+      }
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = buf;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(kind === 'car' ? 950 : 620, now);
+      filter.Q.setValueAtTime(1.2, now);
+
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(0.24 * clamped, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(this.compressor);
+      noise.start(now);
+    } catch(e) {}
+  }
 }
 
 window.ApexAudio = new ApexAudioEngine();

@@ -204,17 +204,27 @@ class VirtualStick {
     this.activeTouchId = null;
     this.isMouseDown = false;
     this.center = { x: 0, y: 0 };
-    this.maxRadius = (type === 'f1') ? 44 : 38;
+    this.maxRadius = (type === 'f1') ? 26 : 24;
 
     if (this.knob && this.boundary) {
       this.init();
     }
   }
 
-  updateCenter() {
+  updateCenter(touchX = null, touchY = null) {
     const rect = this.boundary.getBoundingClientRect();
-    this.center.x = rect.left + rect.width / 2;
-    this.center.y = rect.top + rect.height / 2;
+    const boxCx = rect.left + rect.width / 2;
+    const boxCy = rect.top + rect.height / 2;
+    if (touchX !== null && touchY !== null) {
+      // Anchor origin near where the thumb actually landed (clamped within 14px of box center)
+      const ox = Math.max(-14, Math.min(14, touchX - boxCx));
+      const oy = Math.max(-14, Math.min(14, touchY - boxCy));
+      this.center.x = boxCx + ox;
+      this.center.y = boxCy + oy;
+    } else {
+      this.center.x = boxCx;
+      this.center.y = boxCy;
+    }
   }
 
   init() {
@@ -227,10 +237,10 @@ class VirtualStick {
       e.preventDefault();
       const touch = e.changedTouches[0];
       this.activeTouchId = touch.identifier;
-      this.updateCenter();
+      this.updateCenter(touch.clientX, touch.clientY);
       this.knob.classList.add('active');
       this.updatePosition(touch.clientX, touch.clientY);
-      triggerHaptic(15);
+      triggerHaptic(12);
     };
 
     this.boundary.addEventListener('touchstart', startHandler, passiveOpts);
@@ -309,14 +319,13 @@ class VirtualStick {
       const finalX = isBowling ? -normalizedX : normalizedX;
       sendInput('joystick', { x: finalX, y: normalizedY });
     } else if (this.type === 'f1') {
-      // Deadzone & progressive exponential steering curve (eliminates over-sensitive twitchiness)
-      const deadzone = 0.08;
+      // Responsive progressive curve (0.05 deadzone, full 1.0 range without double-exponent sluggishness)
+      const deadzone = 0.05;
       let steerVal = 0.0;
       if (Math.abs(normalizedX) > deadzone) {
         const sign = Math.sign(normalizedX);
         const mag = (Math.abs(normalizedX) - deadzone) / (1.0 - deadzone);
-        // Exponent 1.8 gives gentle micro-adjustments near center and smooth control on deep deflection
-        steerVal = sign * Math.pow(mag, 1.8) * 0.75;
+        steerVal = sign * Math.pow(mag, 1.15);
       }
       f1State.stickSteer = steerVal;
       f1State.steer = steerVal;
@@ -348,7 +357,7 @@ class VirtualStick {
       f1State.stickThrottle = 0.0;
       f1State.stickBrake = 0.0;
       f1State.steer = 0.0;
-      emitF1InputThrottled();
+      emitF1InputThrottled(true);
     } else {
       sendInput('aim-joystick', { x: 0, y: 0 });
     }
@@ -561,9 +570,9 @@ function updateF1LayoutUI(active) {
   }
 }
 
-function emitF1InputThrottled() {
+function emitF1InputThrottled(force = false) {
   const now = performance.now();
-  if (now - f1State.lastEmit < 16) return; // ~60fps
+  if (!force && now - f1State.lastEmit < 16) return; // ~60fps
   f1State.lastEmit = now;
 
   const effThrottle = Math.min(1.0, Math.max(f1State.throttle, f1State.stickThrottle));
@@ -597,18 +606,25 @@ function initF1WheelController() {
   // 1. Left PS-Style Analog Thumbstick (Steering + Drive Movement)
   new VirtualStick('f1-stick', 'f1-stick-boundary', 'f1');
 
-  // 2. Right Side: One-Shot Gear Shift Paddles (Strict 1-by-1 Shift)
+  // 2. Right Side: One-Shot Gear Shift Paddles (Strict 1-by-1 Shift, touch+mouse deduped)
   const btnGearUp = document.getElementById('f1-btn-gear-up');
   if (btnGearUp) {
+    let lastUpTouch = 0;
+    let upTimer = null;
     const onGearUp = (e) => {
       e.preventDefault();
+      const now = Date.now();
+      if (e.type === 'mousedown' && now - lastUpTouch < 400) return;
+      if (e.type === 'touchstart') lastUpTouch = now;
+
       btnGearUp.classList.add('active');
       triggerHaptic([45, 20]);
-      sendInput('f1-input', { gearUp: true, btnR1: true });
-      setTimeout(() => {
+      sendInput('f1-input', { gearUp: true });
+      clearTimeout(upTimer);
+      upTimer = setTimeout(() => {
         btnGearUp.classList.remove('active');
-        sendInput('f1-input', { gearUp: false, btnR1: false });
-      }, 100);
+        sendInput('f1-input', { gearUp: false });
+      }, 90);
     };
     btnGearUp.addEventListener('touchstart', onGearUp, { passive: false });
     btnGearUp.addEventListener('mousedown', onGearUp);
@@ -616,15 +632,22 @@ function initF1WheelController() {
 
   const btnGearDown = document.getElementById('f1-btn-gear-down');
   if (btnGearDown) {
+    let lastDownTouch = 0;
+    let downTimer = null;
     const onGearDown = (e) => {
       e.preventDefault();
+      const now = Date.now();
+      if (e.type === 'mousedown' && now - lastDownTouch < 400) return;
+      if (e.type === 'touchstart') lastDownTouch = now;
+
       btnGearDown.classList.add('active');
       triggerHaptic([45, 20]);
-      sendInput('f1-input', { gearDown: true, btnL1: true });
-      setTimeout(() => {
+      sendInput('f1-input', { gearDown: true });
+      clearTimeout(downTimer);
+      downTimer = setTimeout(() => {
         btnGearDown.classList.remove('active');
-        sendInput('f1-input', { gearDown: false, btnL1: false });
-      }, 100);
+        sendInput('f1-input', { gearDown: false });
+      }, 90);
     };
     btnGearDown.addEventListener('touchstart', onGearDown, { passive: false });
     btnGearDown.addEventListener('mousedown', onGearDown);

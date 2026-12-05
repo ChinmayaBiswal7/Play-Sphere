@@ -234,12 +234,7 @@
       if (ctrl.brake !== undefined && ctrl.brake > 0.01) {
         phoneBrake = Math.max(phoneBrake, ctrl.brake);
       }
-      if (ctrl.gearUp) {
-        phoneUpshiftPressed = true;
-      }
-      if (ctrl.gearDown) {
-        phoneDownshiftPressed = true;
-      }
+      // Note: phone gearUp / gearDown are handled once on socket rising edge in setupF1ControllerSocketListener()
       if (ctrl.drs) {
         phoneDrsPressed = true;
       }
@@ -298,12 +293,7 @@
         }
         window.overtakeModeActive = true;
       }
-      if (ctrl.btnR1) {
-        phoneUpshiftPressed = true;
-      }
-      if (ctrl.btnL1) {
-        phoneDownshiftPressed = true;
-      }
+      // Note: btnR1/btnL1 gear shifts are handled via socket rising edge for phone controller
       if (ctrl.btnTouchpad || ctrl.btnOptions || ctrl.status) {
         phoneStatusPressed = true;
       }
@@ -1134,25 +1124,26 @@
     if (!playerKart.handling) {
       playerKart.handling = {
         wheelBase: 3.4,
-        steeringBuildRate: 5.5,
-        steeringReturnRate: 9.0,
-        physicsMaxSteer: THREE.MathUtils.degToRad(16.5), // Crisp cornering lock
-        visualMaxSteer: THREE.MathUtils.degToRad(22),
-        yawResponseLowSpeed: 6.5,
-        yawResponseHighSpeed: 8.5,
-        yawDamping: 8.5,
-        steeringCurveExponent: 1.45 // Balanced micro-precision without sluggish deadzone
+        steeringBuildRate: 8.5,
+        steeringReturnRate: 12.5,
+        physicsMaxSteer: THREE.MathUtils.degToRad(19.0), // Crisp apex turn-in
+        visualMaxSteer: THREE.MathUtils.degToRad(24),
+        yawResponseLowSpeed: 8.5,
+        yawResponseHighSpeed: 10.5,
+        yawDamping: 9.5,
+        steeringCurveExponent: 1.18 // Smooth linear-feel response without sluggish center deadzone
       };
     }
     const hConfig = playerKart.handling;
+    const steerSensi = THREE.MathUtils.clamp(window.f1SteeringSensitivity || 1.15, 0.5, 2.0);
     const steerSpeedRatio = THREE.MathUtils.clamp(Math.abs(playerKart.speed) / 50.0, 0.0, 1.0);
     const isLowSpeedManoeuvre = playerKart.isExitingGarage || (Math.abs(playerKart.speed) < 2.5 && playerKart.inPitLane);
 
-    // Steering authority decreases smoothly as speed increases
+    // Steering authority retains front-end bite at high speed
     const steeringAuthority = THREE.MathUtils.lerp(
       1.0,
-      0.48,
-      Math.pow(steerSpeedRatio, 0.85)
+      0.58,
+      Math.pow(steerSpeedRatio, 0.90)
     );
 
     // Keyboard / gamepad / phone raw steering inputs
@@ -1161,7 +1152,7 @@
     if (keys.d || keys.ArrowRight) keySteer -= 1.0;
 
     let gpAnalogSteer = 0.0;
-    if (Math.abs(gpSteer) > 0.08) {
+    if (Math.abs(gpSteer) > 0.06) {
       gpAnalogSteer = -gpSteer; // negative axis = steer left (positive yaw)
     }
 
@@ -1170,14 +1161,14 @@
       phoneAnalogSteer = -phoneSteer;
     }
 
-    // Seamless concurrent multi-device steering blending
-    const combinedSteer = keySteer + gpAnalogSteer + phoneAnalogSteer;
+    // Seamless concurrent multi-device steering blending scaled by user sensitivity
+    const combinedSteer = (keySteer + gpAnalogSteer + phoneAnalogSteer) * steerSensi;
     let rawSteeringInput = THREE.MathUtils.clamp(combinedSteer, -1.0, 1.0);
     playerKart.rawSteeringInput = rawSteeringInput;
 
-    // Filter steering input with speed-dependent build rate
+    // Filter steering input with responsive speed-dependent build rate
     if (playerKart.filteredSteeringInput === undefined) playerKart.filteredSteeringInput = 0.0;
-    const effectiveBuildRate = THREE.MathUtils.lerp(hConfig.steeringBuildRate, 3.8, steerSpeedRatio);
+    const effectiveBuildRate = THREE.MathUtils.lerp(hConfig.steeringBuildRate, 5.8, steerSpeedRatio) * Math.max(0.8, steerSensi);
     const steerRate = (rawSteeringInput === 0.0) ? hConfig.steeringReturnRate : effectiveBuildRate;
 
     playerKart.filteredSteeringInput = THREE.MathUtils.lerp(
@@ -1242,8 +1233,8 @@
       playerKart.yawVelocity *= Math.exp(-hConfig.yawDamping * delta);
     }
 
-    // Clamp maximum yaw rate to prevent spinning out from small movements while allowing tight hairpins
-    const maxYawRate = THREE.MathUtils.lerp(1.25, 0.68, steerSpeedRatio);
+    // Clamp maximum yaw rate (scaled smoothly with sensitivity for tight hairpins & high-speed sweepers)
+    const maxYawRate = THREE.MathUtils.lerp(1.45, 0.85, steerSpeedRatio) * THREE.MathUtils.clamp(steerSensi, 0.75, 1.35);
     playerKart.yawVelocity = THREE.MathUtils.clamp(playerKart.yawVelocity, -maxYawRate, maxYawRate);
 
     // Apply yaw velocity to heading
@@ -1354,15 +1345,27 @@
     
     // Only apply barrier collision if NOT on the pit straight right side (where pit entrance & apron exist)
     if (!isPitStraightRight && !playerKart.inPitLane) {
+      // Kerb rumble feedback when riding track kerbs (7.6m - 8.8m)
+      if (Math.abs(playerKart.sideOffset) > 7.6 && Math.abs(playerKart.sideOffset) <= 8.8 && Math.abs(playerKart.speed) > 12.0) {
+        if (window.cameraShakeSetting !== false) {
+          window._cameraImpactShake = Math.max(window._cameraImpactShake || 0, 0.055);
+        }
+        if (Math.random() < 0.35) {
+          if (typeof window.triggerGamepadRumble === 'function') window.triggerGamepadRumble(35, 0.18, 0.25);
+          if (typeof window.triggerPhoneVibration === 'function') window.triggerPhoneVibration(18);
+        }
+      }
+
       if (Math.abs(playerKart.sideOffset) > 8.8) {
         if (Math.abs(playerKart.sideOffset) < 10.7) {
           isGravel = true;
-          camera.position.x += (Math.random() - 0.5) * 0.15;
-          camera.position.y += (Math.random() - 0.5) * 0.15;
+          if (window.cameraShakeSetting !== false) {
+            window._cameraImpactShake = Math.max(window._cameraImpactShake || 0, 0.14);
+          }
           
           if (Math.abs(playerKart.speed) > 6.0) {
             if (typeof window.triggerGamepadRumble === 'function') {
-              window.triggerGamepadRumble(50, 0.38, 0.08);
+              window.triggerGamepadRumble(60, 0.42, 0.20);
             }
             if (typeof window.triggerPhoneVibration === 'function') {
               window.triggerPhoneVibration([35, 25, 35]);
@@ -1390,7 +1393,7 @@
           
           const nowMs = performance.now();
           const isLaunchGrace = (window.raceLaunchGraceTimer > 0) || isStartingSequence;
-          const wallCooldown = (nowMs - (playerKart.lastWallHitTime || 0)) > 650;
+          const wallCooldown = (nowMs - (playerKart.lastWallHitTime || 0)) > 450;
 
           if (!isLaunchGrace && wallCooldown) {
             playerKart.lastWallHitTime = nowMs;
@@ -1402,11 +1405,9 @@
             carDamage = Math.min(100.0, carDamage + wallDamage);
             updateDamageHUD();
 
-            if (typeof window.triggerGamepadRumble === 'function') {
-              window.triggerGamepadRumble(300, 0.75, 0.45);
-            }
-            if (typeof window.triggerPhoneVibration === 'function') {
-              window.triggerPhoneVibration([100, 40, 140]);
+            const wallIntensity = Math.min(1.0, Math.max(0.35, impact / 40.0));
+            if (typeof window.triggerF1Impact === 'function') {
+              window.triggerF1Impact(wallIntensity, 'wall');
             }
             
             if (impact > 45.0 && !safetyCarActive) {

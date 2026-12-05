@@ -145,9 +145,17 @@ export function renderSettings(container) {
             </div>
           </div>
         `;
-      case 'CONTROLS':
+      case 'CONTROLS': {
+        const curSensi = parseFloat(localStorage.getItem('fb_settings_sensi') || '1.15');
         return `
-          <h3 class="panel-section-title">CONTROLS & KEY BINDINGS</h3>
+          <h3 class="panel-section-title">CONTROLS &amp; SENSITIVITY</h3>
+          <div class="settings-control-row" style="display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin-bottom: 14px;">
+            <div style="display: flex; justify-content: space-between;">
+              <span>PLAYER TURNING &amp; STICK SENSITIVITY</span>
+              <span id="val-fb-sensi" style="color: var(--accent-lime); font-weight: bold;">${Math.round(curSensi * 100)}%</span>
+            </div>
+            <input type="range" id="slider-fb-sensi" min="0.5" max="2.0" step="0.05" value="${curSensi}" class="settings-slider" style="width: 100%; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.2); outline: none;">
+          </div>
           <div style="display: flex; gap: 24px; justify-content: space-between; align-items: stretch;">
             <!-- Keyboard Bindings -->
             <div style="flex: 1; background: rgba(15,23,42,0.4); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 16px;">
@@ -155,10 +163,10 @@ export function renderSettings(container) {
               <div style="display: flex; flex-direction: column; gap: 8px; font-size: 0.8rem;">
                 <div style="display: flex; justify-content: space-between;"><span>Move Player</span><b style="color: #60a5fa;">W/A/S/D or ◀▶▲▼</b></div>
                 <div style="display: flex; justify-content: space-between;"><span>Sprint Boost</span><b style="color: #60a5fa;">Left Shift</b></div>
-                <div style="display: flex; justify-content: space-between;"><span>Pass Ball</span><b style="color: #60a5fa;">E Key</b></div>
-                <div style="display: flex; justify-content: space-between;"><span>Shoot Goal</span><b style="color: #60a5fa;">Q Key</b></div>
-                <div style="display: flex; justify-content: space-between;"><span>Slide Tackle</span><b style="color: #60a5fa;">Space Bar</b></div>
-                <div style="display: flex; justify-content: space-between;"><span>Switch Player</span><b style="color: #60a5fa;">C Key</b></div>
+                <div style="display: flex; justify-content: space-between;"><span>Pass / Switch</span><b style="color: #60a5fa;">E Key</b></div>
+                <div style="display: flex; justify-content: space-between;"><span>Shoot Goal</span><b style="color: #60a5fa;">Space Bar</b></div>
+                <div style="display: flex; justify-content: space-between;"><span>Slide Tackle</span><b style="color: #60a5fa;">Q Key</b></div>
+                <div style="display: flex; justify-content: space-between;"><span>Close Dribble</span><b style="color: #60a5fa;">C Key</b></div>
                 <div style="display: flex; justify-content: space-between;"><span>Pause Menu</span><b style="color: #60a5fa;">Escape Key</b></div>
               </div>
             </div>
@@ -178,6 +186,7 @@ export function renderSettings(container) {
             </div>
           </div>
         `;
+      }
     }
   };
 
@@ -259,6 +268,16 @@ export function renderSettings(container) {
               document.exitFullscreen?.();
             }
           }
+        };
+      }
+    } else if (activeTab === 'CONTROLS') {
+      const sensiSlider = document.getElementById('slider-fb-sensi');
+      if (sensiSlider) {
+        sensiSlider.oninput = () => {
+          const val = parseFloat(sensiSlider.value);
+          localStorage.setItem('fb_settings_sensi', String(val));
+          const lbl = document.getElementById('val-fb-sensi');
+          if (lbl) lbl.innerText = `${Math.round(val * 100)}%`;
         };
       }
     } else if (activeTab === 'AUDIO') {

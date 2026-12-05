@@ -473,6 +473,39 @@
 
       const keysGrid = document.createElement('div');
       keysGrid.style.cssText = "display: flex; flex-direction: column; gap: 4px;";
+
+      // Steering Sensitivity Slider
+      const sensiVal = window.f1SteeringSensitivity !== undefined ? window.f1SteeringSensitivity : 1.15;
+      const sensiRow = document.createElement('div');
+      sensiRow.className = 'settings-row';
+      sensiRow.innerHTML = `
+        <div class="settings-row-label">
+          <span>STEERING SENSITIVITY</span>
+          <span class="settings-row-desc">Adjust turn-in speed &amp; steering responsiveness (Keyboard / Gamepad / Phone)</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <input type="range" class="settings-slider" min="0.5" max="2.0" step="0.05" value="${sensiVal}" oninput="setSteeringSensitivitySetting(this.value)">
+          <span id="ctrl-steer-sensi-value" style="font-size: 0.8rem; width: 45px; text-align: right; color: var(--neon-cyan);">${Math.round(sensiVal * 100)}%</span>
+        </div>
+      `;
+      keysGrid.appendChild(sensiRow);
+
+      // Vibration / Force Feedback Toggle
+      const vibRow = document.createElement('div');
+      vibRow.className = 'settings-row';
+      vibRow.innerHTML = `
+        <div class="settings-row-label">
+          <span>COLLISION VIBRATION / HAPTICS</span>
+          <span class="settings-row-desc">Gamepad rumble &amp; phone haptics on wall hits, car contact &amp; kerbs</span>
+        </div>
+        <div>
+          <select class="settings-select" onchange="toggleVibrationSetting(this.value === 'on')">
+            <option value="on" ${window.f1VibrationEnabled !== false ? 'selected' : ''}>ENABLED</option>
+            <option value="off" ${window.f1VibrationEnabled === false ? 'selected' : ''}>DISABLED</option>
+          </select>
+        </div>
+      `;
+      keysGrid.appendChild(vibRow);
       
       for (const [action, meta] of Object.entries(actionLabels)) {
         const row = document.createElement('div');
@@ -787,6 +820,19 @@
   window.toggleVoiceSpeechSetting = (checked) => {
     window.voiceSpeechEnabled = checked;
     localStorage.setItem('apex_stars_voice_speech', checked);
+  };
+
+  window.setSteeringSensitivitySetting = (val) => {
+    const parsed = Math.max(0.5, Math.min(2.0, parseFloat(val) || 1.15));
+    window.f1SteeringSensitivity = parsed;
+    localStorage.setItem('apex_stars_steer_sensi', parsed);
+    const el = document.getElementById('ctrl-steer-sensi-value');
+    if (el) el.innerText = `${Math.round(parsed * 100)}%`;
+  };
+
+  window.toggleVibrationSetting = (checked) => {
+    window.f1VibrationEnabled = checked;
+    localStorage.setItem('apex_stars_vibration', checked);
   };
 
   window.setShadowsQuality = (val) => {
