@@ -475,7 +475,7 @@
       keysGrid.style.cssText = "display: flex; flex-direction: column; gap: 4px;";
 
       // Steering Sensitivity Slider
-      const sensiVal = window.f1SteeringSensitivity !== undefined ? window.f1SteeringSensitivity : 1.15;
+      const sensiVal = window.f1SteeringSensitivity !== undefined ? window.f1SteeringSensitivity : 1.0;
       const sensiRow = document.createElement('div');
       sensiRow.className = 'settings-row';
       sensiRow.innerHTML = `

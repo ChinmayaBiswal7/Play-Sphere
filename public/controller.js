@@ -204,7 +204,7 @@ class VirtualStick {
     this.activeTouchId = null;
     this.isMouseDown = false;
     this.center = { x: 0, y: 0 };
-    this.maxRadius = (type === 'f1') ? 26 : 24;
+    this.maxRadius = (type === 'f1') ? 34 : 30;
 
     if (this.knob && this.boundary) {
       this.init();
@@ -216,9 +216,9 @@ class VirtualStick {
     const boxCx = rect.left + rect.width / 2;
     const boxCy = rect.top + rect.height / 2;
     if (touchX !== null && touchY !== null) {
-      // Anchor origin near where the thumb actually landed (clamped within 14px of box center)
-      const ox = Math.max(-14, Math.min(14, touchX - boxCx));
-      const oy = Math.max(-14, Math.min(14, touchY - boxCy));
+      // Anchor origin slightly toward initial thumb touch (within 8px) so center stays predictable
+      const ox = Math.max(-8, Math.min(8, touchX - boxCx));
+      const oy = Math.max(-8, Math.min(8, touchY - boxCy));
       this.center.x = boxCx + ox;
       this.center.y = boxCy + oy;
     } else {
@@ -316,16 +316,24 @@ class VirtualStick {
 
     if (this.type === 'left') {
       const isBowling = (currentLayout === 'bowling');
-      const finalX = isBowling ? -normalizedX : normalizedX;
-      sendInput('joystick', { x: finalX, y: normalizedY });
+      const deadzone = 0.08;
+      const applyCurve = (v) => {
+        if (Math.abs(v) <= deadzone) return 0;
+        const mag = (Math.abs(v) - deadzone) / (1.0 - deadzone);
+        return parseFloat((Math.sign(v) * Math.pow(mag, 1.5)).toFixed(2));
+      };
+      const curvedX = applyCurve(normalizedX);
+      const curvedY = applyCurve(normalizedY);
+      const finalX = isBowling ? -curvedX : curvedX;
+      sendInput('joystick', { x: finalX, y: curvedY });
     } else if (this.type === 'f1') {
-      // Responsive progressive curve (0.05 deadzone, full 1.0 range without double-exponent sluggishness)
-      const deadzone = 0.05;
+      // Balanced progressive curve: gentle micro-steering near center, smooth ramp to full 1.0 lock at edge
+      const deadzone = 0.08;
       let steerVal = 0.0;
       if (Math.abs(normalizedX) > deadzone) {
         const sign = Math.sign(normalizedX);
         const mag = (Math.abs(normalizedX) - deadzone) / (1.0 - deadzone);
-        steerVal = sign * Math.pow(mag, 1.15);
+        steerVal = sign * Math.pow(mag, 1.75);
       }
       f1State.stickSteer = steerVal;
       f1State.steer = steerVal;

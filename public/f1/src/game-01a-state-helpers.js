@@ -146,7 +146,7 @@
 
   // Steering sensitivity & vibration haptics settings
   const savedSteerSensi = localStorage.getItem('apex_stars_steer_sensi');
-  window.f1SteeringSensitivity = savedSteerSensi !== null ? parseFloat(savedSteerSensi) : 1.15;
+  window.f1SteeringSensitivity = savedSteerSensi !== null ? parseFloat(savedSteerSensi) : 1.0;
   const savedVib = localStorage.getItem('apex_stars_vibration');
   window.f1VibrationEnabled = savedVib !== null ? savedVib === 'true' : true;
   window._cameraImpactShake = 0.0;

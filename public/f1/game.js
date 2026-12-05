@@ -154,7 +154,7 @@
 
   // Steering sensitivity & vibration haptics settings
   const savedSteerSensi = localStorage.getItem('apex_stars_steer_sensi');
-  window.f1SteeringSensitivity = savedSteerSensi !== null ? parseFloat(savedSteerSensi) : 1.15;
+  window.f1SteeringSensitivity = savedSteerSensi !== null ? parseFloat(savedSteerSensi) : 1.0;
   const savedVib = localStorage.getItem('apex_stars_vibration');
   window.f1VibrationEnabled = savedVib !== null ? savedVib === 'true' : true;
   window._cameraImpactShake = 0.0;
@@ -10385,18 +10385,18 @@
     if (!playerKart.handling) {
       playerKart.handling = {
         wheelBase: 3.4,
-        steeringBuildRate: 8.5,
-        steeringReturnRate: 12.5,
-        physicsMaxSteer: THREE.MathUtils.degToRad(19.0), // Crisp apex turn-in
-        visualMaxSteer: THREE.MathUtils.degToRad(24),
-        yawResponseLowSpeed: 8.5,
-        yawResponseHighSpeed: 10.5,
-        yawDamping: 9.5,
-        steeringCurveExponent: 1.18 // Smooth linear-feel response without sluggish center deadzone
+        steeringBuildRate: 6.8,
+        steeringReturnRate: 11.5,
+        physicsMaxSteer: THREE.MathUtils.degToRad(17.5), // Balanced apex turn-in without twitchiness
+        visualMaxSteer: THREE.MathUtils.degToRad(22),
+        yawResponseLowSpeed: 7.5,
+        yawResponseHighSpeed: 9.2,
+        yawDamping: 9.2,
+        steeringCurveExponent: 1.30 // Smooth precision near center, linear ramp toward full lock
       };
     }
     const hConfig = playerKart.handling;
-    const steerSensi = THREE.MathUtils.clamp(window.f1SteeringSensitivity || 1.15, 0.5, 2.0);
+    const steerSensi = THREE.MathUtils.clamp(window.f1SteeringSensitivity !== undefined ? window.f1SteeringSensitivity : 1.0, 0.5, 2.0);
     const steerSpeedRatio = THREE.MathUtils.clamp(Math.abs(playerKart.speed) / 50.0, 0.0, 1.0);
     const isLowSpeedManoeuvre = playerKart.isExitingGarage || (Math.abs(playerKart.speed) < 2.5 && playerKart.inPitLane);
 
@@ -17463,7 +17463,7 @@ window.AIBrainManager = {
       keysGrid.style.cssText = "display: flex; flex-direction: column; gap: 4px;";
 
       // Steering Sensitivity Slider
-      const sensiVal = window.f1SteeringSensitivity !== undefined ? window.f1SteeringSensitivity : 1.15;
+      const sensiVal = window.f1SteeringSensitivity !== undefined ? window.f1SteeringSensitivity : 1.0;
       const sensiRow = document.createElement('div');
       sensiRow.className = 'settings-row';
       sensiRow.innerHTML = `

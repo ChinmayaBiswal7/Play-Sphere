@@ -695,9 +695,9 @@ function initMobileTouchEvents() {
     const rect = jsBase.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
-    // Anchor near initial thumb touch (clamped within 12px) for immediate zero-lag drag
-    gameState.touchState.jsStart.x = cx + Math.max(-12, Math.min(12, touch.clientX - cx));
-    gameState.touchState.jsStart.y = cy + Math.max(-12, Math.min(12, touch.clientY - cy));
+    // Anchor near initial thumb touch (clamped within 8px) for predictable center
+    gameState.touchState.jsStart.x = cx + Math.max(-8, Math.min(8, touch.clientX - cx));
+    gameState.touchState.jsStart.y = cy + Math.max(-8, Math.min(8, touch.clientY - cy));
   };
 
   jsBase.ontouchmove = (e) => {
@@ -707,7 +707,7 @@ function initMobileTouchEvents() {
     
     let dx = touch.clientX - gameState.touchState.jsStart.x;
     let dy = touch.clientY - gameState.touchState.jsStart.y;
-    const maxRadius = 24;
+    const maxRadius = 30;
     
     const dist = Math.sqrt(dx*dx + dy*dy);
     if (dist > maxRadius) {
@@ -1110,7 +1110,7 @@ function animate() {
             // Low stamina reduces speed factor
             const staminaFactor = 0.72 + (gameState.userControlledPlayer.stamina / 100) * 0.28;
             const currentSpeed = baseSpeed * staminaFactor;
-            const sensi = Math.max(0.5, Math.min(2.0, parseFloat(localStorage.getItem('fb_settings_sensi') || '1.15')));
+            const sensi = Math.max(0.5, Math.min(2.0, parseFloat(localStorage.getItem('fb_settings_sensi') || '1.0')));
             
             let moveX = 0;
             let moveZ = 0;
@@ -1118,14 +1118,16 @@ function animate() {
             if (SocketController.phoneConnected && (Math.abs(SocketController.controllerInput.joystickX) > 0.06 || Math.abs(SocketController.controllerInput.joystickY) > 0.06)) {
               const jx = SocketController.controllerInput.joystickX;
               const jz = SocketController.controllerInput.joystickY;
-              moveX = Math.sign(jx) * Math.pow(Math.abs(jx), 1.1) * sensi;
-              moveZ = Math.sign(jz) * Math.pow(Math.abs(jz), 1.1) * sensi;
+              moveX = Math.sign(jx) * Math.pow(Math.abs(jx), 1.35) * sensi;
+              moveZ = Math.sign(jz) * Math.pow(Math.abs(jz), 1.35) * sensi;
             } else if (gameState.touchState.jsActive) {
-              moveX = gameState.touchState.joystickDir.x * sensi;
-              moveZ = gameState.touchState.joystickDir.y * sensi;
+              const tx = gameState.touchState.joystickDir.x;
+              const tz = gameState.touchState.joystickDir.y;
+              moveX = Math.sign(tx) * Math.pow(Math.abs(tx), 1.45) * sensi;
+              moveZ = Math.sign(tz) * Math.pow(Math.abs(tz), 1.45) * sensi;
             } else if (typeof gamepadState !== 'undefined' && gamepadState.active && (Math.abs(gamepadState.joystickX) > 0.08 || Math.abs(gamepadState.joystickY) > 0.08)) {
-              moveX = Math.sign(gamepadState.joystickX) * Math.pow(Math.abs(gamepadState.joystickX), 1.15) * sensi;
-              moveZ = Math.sign(gamepadState.joystickY) * Math.pow(Math.abs(gamepadState.joystickY), 1.15) * sensi;
+              moveX = Math.sign(gamepadState.joystickX) * Math.pow(Math.abs(gamepadState.joystickX), 1.35) * sensi;
+              moveZ = Math.sign(gamepadState.joystickY) * Math.pow(Math.abs(gamepadState.joystickY), 1.35) * sensi;
             } else {
               // Keyboard movement
               if (gameState.keys.w || gameState.keys.arrowUp) moveZ = -1;

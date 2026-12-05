@@ -146,7 +146,7 @@ export function renderSettings(container) {
           </div>
         `;
       case 'CONTROLS': {
-        const curSensi = parseFloat(localStorage.getItem('fb_settings_sensi') || '1.15');
+        const curSensi = parseFloat(localStorage.getItem('fb_settings_sensi') || '1.0');
         return `
           <h3 class="panel-section-title">CONTROLS &amp; SENSITIVITY</h3>
           <div class="settings-control-row" style="display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin-bottom: 14px;">
