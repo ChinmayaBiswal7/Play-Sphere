@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="38%" r="70%">
+      <stop offset="0%" stop-color="#3a1c08"/>
+      <stop offset="55%" stop-color="#170b05"/>
+      <stop offset="100%" stop-color="#07050a"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff1b8"/>
+      <stop offset="50%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#92400e"/>
+    </linearGradient>
+    <radialGradient id="chakraGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fde047" stop-opacity="0.75"/>
+      <stop offset="60%" stop-color="#f59e0b" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="600" height="600" fill="url(#bg)"/>
+  <circle cx="300" cy="235" r="200" fill="url(#chakraGlow)"/>
+  <!-- Sudarshana Chakra -->
+  <g transform="translate(300,235)" stroke="url(#gold)" fill="none">
+    <circle r="118" stroke-width="5"/>
+    <circle r="92" stroke-width="2.5" stroke-dasharray="10 6"/>
+    <circle r="28" stroke-width="4" fill="#2a1405"/>
+    <g stroke-width="3">
+      <line x1="0" y1="-118" x2="0" y2="118"/>
+      <line x1="-118" y1="0" x2="118" y2="0"/>
+      <line x1="-83" y1="-83" x2="83" y2="83"/>
+      <line x1="83" y1="-83" x2="-83" y2="83"/>
+    </g>
+  </g>
+  <!-- Gandiva Bow Silhouette -->
+  <path d="M170,115 C115,210 115,280 170,365" stroke="url(#gold)" stroke-width="9" fill="none" stroke-linecap="round"/>
+  <line x1="170" y1="115" x2="170" y2="365" stroke="#fef3c7" stroke-width="2" stroke-opacity="0.7"/>
+  <!-- Arrow -->
+  <line x1="160" y1="235" x2="445" y2="235" stroke="url(#gold)" stroke-width="5"/>
+  <polygon points="445,235 420,223 426,235 420,247" fill="url(#gold)"/>
+  <!-- Title Banner -->
+  <rect x="36" y="425" width="528" height="132" rx="14" fill="#0c0806" fill-opacity="0.86" stroke="#f59e0b" stroke-opacity="0.45" stroke-width="2"/>
+  <text x="300" y="476" text-anchor="middle" fill="url(#gold)" font-family="Georgia, serif" font-size="38" font-weight="bold" letter-spacing="4">MAHABHARATA</text>
+  <text x="300" y="512" text-anchor="middle" fill="#fde68a" font-family="system-ui, sans-serif" font-size="16" font-weight="700" letter-spacing="5">3D OPEN-WORLD RPG</text>
+  <text x="300" y="540" text-anchor="middle" fill="#a8a29e" font-family="system-ui, sans-serif" font-size="12" letter-spacing="2">18 PARVAS • GITA CODEX • LOCAL SAVES</text>
+</svg>

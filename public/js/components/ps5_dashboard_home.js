@@ -21,6 +21,13 @@
       desc: 'Traditional Indian 3D street game! Throw the tennis ball to knock down the 7-stone stack, run to pick up scattered stones, and rebuild the tower at the center pedestal while dodging defender throws!'
     },
     {
+      id: 'mahabharata',
+      img: '/mahabharata_card.svg',
+      title: 'Mahabharata: 3D Open-World RPG',
+      pill: 'ESRB: T', rating: '⭐ 5.0 Rating', dev: 'DeepMind Bharata Studios',
+      desc: 'AAA 3D Open-World Action RPG across Hastinapura, Varanavata, Indraprastha & Kurukshetra! Play through modular Adhyas with 134 warriors, live Bhagavad Gita verses, Divine Astras, and Local Save Slots.'
+    },
+    {
       id: 'kurukshetra',
       img: '/kurukshetra_card.jpg',
       title: 'Kurukshetra: Gods Battle',
@@ -252,7 +259,8 @@
         tennis:       `/tennis/index.html?room=${code}${pvpSuffix}`,
         wwe:          `/wwe/index.html?room=${code}${pvpSuffix}`,
         fps:          `/fps/index.html?room=${code}${pvpSuffix}`,
-        kurukshetra:  `/kurukshetra/index.html?room=${code}${pvpSuffix}`
+        kurukshetra:  `/kurukshetra/index.html?room=${code}${pvpSuffix}`,
+        mahabharata:  `/mahabharata/index.html`
       };
       const url = urls[gameId];
       if (!url) { if (overlay) overlay.classList.remove('active'); return; }
@@ -486,6 +494,7 @@
       blockzone: ['battle-royale', 'action', 'arcade'],
       lagori: ['arcade', 'sports', 'action'],
       kurukshetra: ['action', 'pvp', 'arcade'],
+      mahabharata: ['action', 'arcade'],
       gullycricket: ['sports', 'arcade'],
       rematch: ['sports', 'arcade', 'pvp'],
       football: ['sports', 'pvp'],
