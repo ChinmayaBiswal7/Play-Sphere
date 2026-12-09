@@ -1,162 +1,106 @@
 /**
- * BLOCK ZONE: Transport Plane — flies across the map, player jumps out
+ * BLOCK ZONE: C-130 Cargo Transport Plane — Flies diagonally across the 1200x1200 island
  */
 class DropPlane {
-  constructor(scene) {
-    this.scene  = scene;
-    this.mesh   = this._buildMesh();
+  constructor(scene, worldSize = 1200) {
+    this.scene = scene;
+    this.worldSize = worldSize;
+    this.propellers = [];
+    this.mesh = this._buildMesh();
     this.scene.add(this.mesh);
 
-    // Parachute mesh (shown during fall)
-    this.chute = this._buildChute();
-    this.chuteDeployed = false;
-
-    // Flight path: start west, end east
-    this.startPos = new THREE.Vector3(-350, 90, -20);
-    this.endPos   = new THREE.Vector3( 350, 90,  -20);
-
+    // Slight randomized diagonal flight corridor across the long island
+    const offsetZ = (Math.random() - 0.5) * 260;
+    this.startPos = new THREE.Vector3(-worldSize * 0.48, 175, offsetZ - 80);
+    this.endPos = new THREE.Vector3(worldSize * 0.48, 175, offsetZ + 80);
     this.mesh.position.copy(this.startPos);
-    this.progress = 0;      // 0→1 over flightDuration
-    this.flightDuration = 28;  // seconds
 
-    this.hasJumped = false;
-    this.jumpProgress = 0;
-    this.fallVelocity  = 0;
-    this.playerOnBoard = true;
+    const dir = this.endPos.clone().sub(this.startPos).normalize();
+    this.mesh.rotation.y = Math.atan2(dir.x, dir.z);
 
-    // Drop shadow (circle on ground beneath)
+    this.progress = 0;
+    this.flightDuration = 34;
+
     this._buildShadow();
   }
 
   _buildMesh() {
     const group = new THREE.Group();
+    const hullMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.4 });
+    const wingMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.4 });
+    const glassMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.7 });
 
-    // Fuselage
-    const fuse = new THREE.Mesh(
-      new THREE.BoxGeometry(18, 5, 5),
-      new THREE.MeshLambertMaterial({ color: 0x1e3a5f })
-    );
-    fuse.position.y = 0;
+    // Local forward = +Z
+    const fuse = new THREE.Mesh(new THREE.BoxGeometry(5.5, 5.2, 24), hullMat);
     group.add(fuse);
 
-    // Wings
-    const wing = new THREE.Mesh(
-      new THREE.BoxGeometry(38, 1.2, 8),
-      new THREE.MeshLambertMaterial({ color: 0x1e40af })
-    );
-    wing.position.y = -0.5;
-    group.add(wing);
-
-    // Tail fin vertical
-    const tailV = new THREE.Mesh(
-      new THREE.BoxGeometry(1.2, 5, 4),
-      new THREE.MeshLambertMaterial({ color: 0x1e3a5f })
-    );
-    tailV.position.set(-7.5, 3.5, 0);
-    group.add(tailV);
-
-    // Tail fin horizontal
-    const tailH = new THREE.Mesh(
-      new THREE.BoxGeometry(1.2, 1, 10),
-      new THREE.MeshLambertMaterial({ color: 0x1e3a5f })
-    );
-    tailH.position.set(-7.5, 1.5, 0);
-    group.add(tailH);
-
-    // Nose glass
-    const nose = new THREE.Mesh(
-      new THREE.BoxGeometry(3, 3, 3),
-      new THREE.MeshLambertMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.6 })
-    );
-    nose.position.set(10, 0.5, 0);
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(2.8, 6.5, 6), hullMat);
+    nose.rotation.x = Math.PI / 2;
+    nose.position.z = 15;
     group.add(nose);
 
-    // Engine 1 & 2
-    [-1, 1].forEach(side => {
-      const eng = new THREE.Mesh(
-        new THREE.BoxGeometry(6, 2.5, 2.5),
-        new THREE.MeshLambertMaterial({ color: 0x374151 })
-      );
-      eng.position.set(0, -2.5, side * 10);
-      group.add(eng);
+    const cockpit = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.0, 3.2), glassMat);
+    cockpit.position.set(0, 1.3, 12.2);
+    group.add(cockpit);
 
-      const exhaust = new THREE.Mesh(
-        new THREE.BoxGeometry(2, 2, 2),
-        new THREE.MeshLambertMaterial({ color: 0x6b7280 })
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(42, 1.0, 7.5), wingMat);
+    wing.position.set(0, 1.5, 1.0);
+    group.add(wing);
+
+    const tailV = new THREE.Mesh(new THREE.BoxGeometry(1.1, 7.5, 5.0), wingMat);
+    tailV.position.set(0, 5.2, -10.5);
+    group.add(tailV);
+
+    const tailH = new THREE.Mesh(new THREE.BoxGeometry(14, 0.9, 3.5), wingMat);
+    tailH.position.set(0, 2.0, -10.5);
+    group.add(tailH);
+
+    // 4 spinning propellers + navigation beacons
+    [-14, -7.5, 7.5, 14].forEach(wx => {
+      const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.0, 4.5, 8), hullMat);
+      pod.rotation.x = Math.PI / 2;
+      pod.position.set(wx, 0.8, 3.2);
+      group.add(pod);
+
+      const prop = new THREE.Mesh(
+        new THREE.BoxGeometry(3.4, 0.28, 0.2),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15 })
       );
-      exhaust.position.set(-3.5, -2.5, side * 10);
-      group.add(exhaust);
+      prop.position.set(wx, 0.8, 5.6);
+      group.add(prop);
+      this.propellers.push(prop);
     });
 
-    // Rotate so it faces the right direction (east = +X)
-    group.rotation.y = Math.PI / 2;
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.7, 8, 8), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+    beacon.position.set(0, 9.0, -10.5);
+    group.add(beacon);
 
-    return group;
-  }
-
-  _buildChute() {
-    const group = new THREE.Group();
-    const dome = new THREE.Mesh(
-      new THREE.BoxGeometry(3.5, 2.5, 3.5),
-      new THREE.MeshLambertMaterial({ color: 0xef4444, transparent: true, opacity: 0.85 })
-    );
-    dome.position.y = 6;
-    group.add(dome);
-
-    // Strings
-    for (let i = 0; i < 4; i++) {
-      const angle = (i / 4) * Math.PI * 2;
-      const str = new THREE.Mesh(
-        new THREE.BoxGeometry(0.06, 5.5, 0.06),
-        new THREE.MeshLambertMaterial({ color: 0xfcd34d })
-      );
-      str.position.set(Math.sin(angle) * 1.2, 3.5, Math.cos(angle) * 1.2);
-      group.add(str);
-    }
-
-    group.visible = false;
-    this.scene.add(group);
     return group;
   }
 
   _buildShadow() {
     this.shadow = new THREE.Mesh(
-      new THREE.CircleGeometry(8, 8),
-      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25 })
+      new THREE.CircleGeometry(14, 14),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22 })
     );
     this.shadow.rotation.x = -Math.PI / 2;
-    this.shadow.position.y = 0.05;
+    this.shadow.position.y = 0.2;
     this.scene.add(this.shadow);
   }
 
   update(dt) {
-    this.progress += dt / this.flightDuration;
-    if (this.progress > 1) this.progress = 1;
-
-    // Move plane along path
+    this.progress = Math.min(1, this.progress + dt / this.flightDuration);
     this.mesh.position.lerpVectors(this.startPos, this.endPos, this.progress);
-
-    // Update shadow on ground
-    this.shadow.position.x = this.mesh.position.x;
-    this.shadow.position.z = this.mesh.position.z;
-    const h = this.mesh.position.y;
-    const opacity = Math.max(0, 0.3 - (h / 90) * 0.25);
-    this.shadow.material.opacity = opacity;
-
-    // Update chute position if deployed
-    if (this.chuteDeployed && this.chute.visible) {
-      this.chute.position.copy(this.mesh.position);
-    }
+    this.propellers.forEach(p => { p.rotation.z += dt * 36; });
+    this.shadow.position.set(this.mesh.position.x, 0.2, this.mesh.position.z);
   }
 
-  /** Returns world position from which player should be spawned */
   getJumpPosition() {
     return this.mesh.position.clone();
   }
 
   dispose() {
     this.scene.remove(this.mesh);
-    this.scene.remove(this.chute);
     this.scene.remove(this.shadow);
   }
 }

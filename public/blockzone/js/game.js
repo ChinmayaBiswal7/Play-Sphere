@@ -1,256 +1,275 @@
 /**
- * BLOCK ZONE: Battle Royale — Main Game Orchestrator
- * States: MENU | DROP | PARACHUTE | PLAYING | DEAD | WIN
- * All classes loaded via <script> tags in index.html
+ * BLOCK ZONE: Battle Royale — Main Game Orchestrator (1200x1200 Island, Parachute, Combat, Bots & Zone)
  */
-
 class BlockZoneGame {
   constructor() {
-    // ── Canvas & Renderer ────────────────────────────────────────────────
-    this.canvas   = document.getElementById('bg-canvas');
+    this.canvas = document.getElementById('bg-canvas');
     if (!this.canvas) {
-      // Create canvas if not found
       this.canvas = document.createElement('canvas');
       this.canvas.id = 'bg-canvas';
       document.body.prepend(this.canvas);
     }
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type    = THREE.PCFSoftShadowMap;
-    this.renderer.setClearColor(0x1a3a5c);
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
 
-    // ── Scene ────────────────────────────────────────────────────────────
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0x1a3050, 0.0022); // Deep dusk blue fog
-    this.scene.background = new THREE.Color(0x0d1b2a); // Dark night sky
+    this.scene.fog = new THREE.FogExp2(0x162b47, 0.0011);
+    this.scene.background = new THREE.Color(0x0c1c36);
 
-    // ── Lighting ─────────────────────────────────────────────────────────
     this._setupLighting();
 
-    // ── State ────────────────────────────────────────────────────────────
-    this.state = 'MENU';  // MENU | DROP | PARACHUTE | PLAYING | DEAD | WIN
+    this.state = 'MENU'; // MENU | DROP | PARACHUTE | PLAYING | DEAD | WIN
     this.clock = new THREE.Clock();
-    this.matchTime    = 0;
-    this.maxTime      = 300; // 5 minutes
-    this.totalPlayers = 20;
-    this.aliveCount   = 20;
+    this.matchTime = 0;
+    this.maxTime = 600; // 10-minute match
+    this.totalPlayers = 30;
+    this.aliveCount = 30;
+    this.worldSize = 1200;
 
-    // ── Systems ──────────────────────────────────────────────────────────
-    this.camera   = new CameraRig(this.canvas);
-    this.world    = new World(this.scene);
-    this.player   = new Player(this.scene);
-    this.hud      = new HUD();
-    this.bots     = [];
-    this.plane    = null;
+    this.camera = new CameraRig(this.canvas);
+    this.world = new World(this.scene, this.worldSize);
+    this.weaponSystem = new WeaponSystem(this.scene);
+    this.player = new Player(this.scene);
+    this.hud = new HUD();
+    this.bots = [];
+    this.entities = [this.player];
+    this.plane = null;
 
-    // ── Parachute state ──────────────────────────────────────────────────
-    this._dropStartY   = 90;  // height player jumps from
-    this._parachuteY   = 40;  // below this: chute deploys
-    this._fallSpeed    = 0;
-    this._chuteSpeed   = 12;  // slow descent with chute
+    this._dropStartY = 175;
+    this._chuteAutoY = 58;
+    this._chuteOpen = false;
+    this._fallSpeed = -18;
+    this._chuteSpeed = 14;
 
-    // ── Safe zone ────────────────────────────────────────────────────────
-    this.safeZone = new SafeZone(this.scene);
-    this.loot     = new LootSystem(this.scene);
+    this.safeZone = new SafeZone(this.scene, this.worldSize);
+    this.loot = new LootSystem(this.scene, this.worldSize);
 
     window.gameInstance = this;
-    window.hud = this.hud; // BotAI uses window.hud.addKill()
+    window.hud = this.hud;
     window.addEventListener('resize', () => this._onResize());
 
-    // ── Start render loop ────────────────────────────────────────────────
-    this._animate();
-
-    // ── Wire up menu buttons ─────────────────────────────────────────────
     this._initMenuButtons();
     this._showScreen('home-screen');
+    this._animate();
   }
 
   _setupLighting() {
-    // Dark moody ambient — low intensity since it's dusk
-    const ambient = new THREE.AmbientLight(0x2244aa, 0.4);
+    const ambient = new THREE.AmbientLight(0x9ec5ff, 0.48);
     this.scene.add(ambient);
 
-    // Golden sunset sun from low angle
-    const sun = new THREE.DirectionalLight(0xff8c42, 1.3);
-    sun.position.set(-200, 60, -150); // Low angle from the west
+    const sun = new THREE.DirectionalLight(0xffad66, 1.35);
+    sun.position.set(-110, 140, -90);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.near   = 1;
-    sun.shadow.camera.far    = 600;
-    sun.shadow.camera.left   = -280;
-    sun.shadow.camera.right  = 280;
-    sun.shadow.camera.top    = 280;
-    sun.shadow.camera.bottom = -280;
-    sun.shadow.bias = -0.0004;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.near = 10;
+    sun.shadow.camera.far = 360;
+    sun.shadow.camera.left = -95;
+    sun.shadow.camera.right = 95;
+    sun.shadow.camera.top = 95;
+    sun.shadow.camera.bottom = -95;
+    sun.shadow.bias = -0.0008;
     this.scene.add(sun);
+    this.scene.add(sun.target);
+    this._sunLight = sun;
 
-    // Cool blue fill from opposite — gives depth
-    const fill = new THREE.DirectionalLight(0x4488ff, 0.3);
-    fill.position.set(200, 40, 200);
-    this.scene.add(fill);
-
-    // Hemisphere: cool blue sky, dark earth
-    const hemi = new THREE.HemisphereLight(0x1a3060, 0x1a2a10, 0.45);
+    const hemi = new THREE.HemisphereLight(0x60a5fa, 0x1a381d, 0.55);
     this.scene.add(hemi);
   }
 
-  // ── MENU ─────────────────────────────────────────────────────────────────
   _initMenuButtons() {
-    // Main DROP IN button (new PUBG-style UI)
     const dropBtn = document.getElementById('btn-drop-in');
     if (dropBtn) dropBtn.addEventListener('click', () => this.startDrop());
 
-    // Legacy btn-solo fallback
-    const startBtn = document.getElementById('btn-solo');
-    if (startBtn) startBtn.addEventListener('click', () => this.startDrop());
+    const jumpBtn = document.getElementById('btn-jump-plane');
+    if (jumpBtn) jumpBtn.addEventListener('click', () => this._jump());
 
-    // Back to PlaySphere
-    const quitBtn = document.getElementById('btn-quit');
-    if (quitBtn) quitBtn.addEventListener('click', () => window.history.back());
+    document.querySelectorAll('.persp-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const mode = btn.textContent.trim().toUpperCase();
+        this.camera.setMode(mode === 'FPP' ? 'FPP' : 'TPP');
+      });
+    });
 
-    const homeBack = document.getElementById('btn-home-back');
-    if (homeBack) homeBack.addEventListener('click', () => window.history.back());
+    const playAgainDeath = document.getElementById('btn-play-again-death');
+    if (playAgainDeath) playAgainDeath.onclick = () => this.startDrop();
+    const playAgainWin = document.getElementById('btn-play-again-win');
+    if (playAgainWin) playAgainWin.onclick = () => this.startDrop();
+
+    const menuDeath = document.getElementById('btn-menu-death');
+    if (menuDeath) menuDeath.onclick = () => this._backToMenu();
+    const menuWin = document.getElementById('btn-menu-win');
+    if (menuWin) menuWin.onclick = () => this._backToMenu();
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && (this.state === 'PLAYING' || this.state === 'PARACHUTE')) {
+        if (document.pointerLockElement) {
+          try { document.exitPointerLock(); } catch (err) {}
+        }
+      }
+    });
   }
 
   _showScreen(id) {
-    // Hide home/result overlays
     ['home-screen', 'drop-screen', 'death-screen', 'win-screen'].forEach(s => {
       const el = document.getElementById(s);
       if (el) el.classList.add('hidden');
     });
 
-    // game-screen (holds HUD + minimap) — show when playing/dropping
     const gameScr = document.getElementById('game-screen');
+    const hud = document.getElementById('hud-overlay');
 
     if (id === 'home-screen') {
-      const home = document.getElementById('home-screen');
-      if (home) home.classList.remove('hidden');
+      document.getElementById('home-screen')?.classList.remove('hidden');
       if (gameScr) gameScr.classList.add('hidden');
-      const hud = document.getElementById('hud-overlay');
       if (hud) hud.classList.add('hidden');
     } else if (id === 'drop-screen') {
-      const drop = document.getElementById('drop-screen');
-      if (drop) drop.classList.remove('hidden');
-      if (gameScr) gameScr.classList.remove('hidden'); // show minimap during drop
-      const hud = document.getElementById('hud-overlay');
+      document.getElementById('drop-screen')?.classList.remove('hidden');
+      if (gameScr) gameScr.classList.remove('hidden');
       if (hud) hud.classList.add('hidden');
     } else if (id === 'hud-overlay') {
       if (gameScr) gameScr.classList.remove('hidden');
-      const hud = document.getElementById('hud-overlay');
       if (hud) hud.classList.remove('hidden');
     } else if (id === 'death-screen') {
       if (gameScr) gameScr.classList.add('hidden');
-      const d = document.getElementById('death-screen');
-      if (d) d.classList.remove('hidden');
+      document.getElementById('death-screen')?.classList.remove('hidden');
     } else if (id === 'win-screen') {
       if (gameScr) gameScr.classList.add('hidden');
-      const w = document.getElementById('win-screen');
-      if (w) w.classList.remove('hidden');
+      document.getElementById('win-screen')?.classList.remove('hidden');
     }
   }
 
   _backToMenu() {
     this.state = 'MENU';
-    document.exitPointerLock();
-    this._showScreen('home-screen');
+    if (document.pointerLockElement) try { document.exitPointerLock(); } catch (e) {}
     this._cleanupMatch();
+    this._showScreen('home-screen');
   }
 
   _cleanupMatch() {
+    if (this._jumpHandler) window.removeEventListener('keydown', this._jumpHandler);
+    clearTimeout(this._autoJumpTimer);
     if (this.plane) {
       this.plane.dispose();
       this.plane = null;
     }
     this.bots.forEach(b => { if (b.mesh) this.scene.remove(b.mesh); });
     this.bots = [];
-    this.player.respawn(0, -200, 0);
-    this.matchTime  = 0;
-    this.aliveCount = 20;
+    this.entities = [this.player];
+    this.player.respawn(0, -250, 0);
+    this.matchTime = 0;
+    this.aliveCount = this.totalPlayers;
     this.safeZone.reset();
     this.loot.clear();
     this.hud.reset();
   }
 
-  // ── DROP PHASE ───────────────────────────────────────────────────────────
   startDrop() {
     this._cleanupMatch();
     this.state = 'DROP';
+    if (window.audioManager) window.audioManager.init();
 
-    // Show the drop screen with instructions
     this._showScreen('drop-screen');
-
-    // Create the plane
-    this.plane = new DropPlane(this.scene);
-
-    // Spawn bots into the scene
+    this.plane = new DropPlane(this.scene, this.worldSize);
     this._spawnBots();
-
-    // Scatter loot on the map
     this.loot.scatter(this.world);
+    this.hud.setWeapon('P92 Tactical', this.player.ammo, this.player.reserveAmmo);
 
-    // Listen for jump key
     this._jumpHandler = (e) => {
       if ((e.code === 'Space' || e.code === 'KeyF') && this.state === 'DROP') {
         this._jump();
+      } else if ((e.code === 'Space' || e.code === 'KeyF') && this.state === 'PARACHUTE' && !this._chuteOpen) {
+        this._deployChute();
       }
     };
     window.addEventListener('keydown', this._jumpHandler);
 
-    // Auto-jump if player waits too long (when plane almost exits map)
     this._autoJumpTimer = setTimeout(() => {
       if (this.state === 'DROP') this._jump();
-    }, 24000);
+    }, 28000);
   }
 
   _jump() {
     if (this.state !== 'DROP') return;
     this.state = 'PARACHUTE';
-
-    window.removeEventListener('keydown', this._jumpHandler);
     clearTimeout(this._autoJumpTimer);
 
-    const jumpPos = this.plane.getJumpPosition();
+    const jumpPos = this.plane ? this.plane.getJumpPosition() : new THREE.Vector3(0, this._dropStartY, 0);
+    this.player.respawn(jumpPos.x, this._dropStartY, jumpPos.z);
+    this._chuteOpen = false;
+    this._fallSpeed = -24;
 
-    // Place player at drop height
-    this.player.mesh.position.set(jumpPos.x, this._dropStartY, jumpPos.z);
-    this.player.velocity.set(0, 0, 0);
-    this._fallSpeed = -2;
-
-    // Show HUD and hide drop screen
     this._showScreen('hud-overlay');
-
-    // Camera: face toward map center
+    this.hud.updateParachute(jumpPos.y, false);
     this.camera.yaw = 0;
+    this.camera.pitch = -0.35;
   }
 
-  // ── PARACHUTE UPDATE ─────────────────────────────────────────────────────
+  _deployChute() {
+    if (this._chuteOpen) return;
+    this._chuteOpen = true;
+    this.player.setParachuteOpen(true);
+    if (window.audioManager) window.audioManager.playPickup();
+  }
+
   _updateParachute(dt) {
     const pos = this.player.mesh.position;
 
-    if (pos.y > this._parachuteY) {
-      // Free fall
-      this._fallSpeed -= 18 * dt;
+    if (!this._chuteOpen && pos.y <= this._chuteAutoY) {
+      this._deployChute();
+    }
+
+    if (this._chuteOpen) {
+      this._fallSpeed = THREE.MathUtils.lerp(this._fallSpeed, -this._chuteSpeed, 0.12);
     } else {
-      // Chute deployed — slow down
-      this._fallSpeed = THREE.MathUtils.lerp(this._fallSpeed, -this._chuteSpeed, 0.08);
+      this._fallSpeed = Math.max(-52, this._fallSpeed - 22 * dt);
     }
 
     pos.y += this._fallSpeed * dt;
 
-    // Slight forward drift (toward map center)
-    const dx = -pos.x * 0.015 * dt;
-    const dz = -pos.z * 0.015 * dt;
-    pos.x += dx;
-    pos.z += dz;
+    // Responsive WASD glide steering toward desired landmark while falling!
+    const glideSpeed = this._chuteOpen ? 24 : 18;
+    const fwd = this.camera.getForwardDir();
+    const right = this.camera.getRightDir();
+    const steer = new THREE.Vector3();
+    if (this.player.keys['KeyW'] || this.player.keys['ArrowUp']) steer.add(fwd);
+    if (this.player.keys['KeyS'] || this.player.keys['ArrowDown']) steer.add(fwd.clone().negate());
+    if (this.player.keys['KeyA'] || this.player.keys['ArrowLeft']) steer.add(right.clone().negate());
+    if (this.player.keys['KeyD'] || this.player.keys['ArrowRight']) steer.add(right);
 
-    // Camera follows player from behind during drop
-    this.camera.update(this.player);
+    if (steer.lengthSq() > 0) {
+      steer.normalize().multiplyScalar(glideSpeed * dt);
+      pos.x += steer.x;
+      pos.z += steer.z;
+    }
 
-    // Land check
+    pos.x = THREE.MathUtils.clamp(pos.x, -this.worldSize * 0.45, this.worldSize * 0.45);
+    pos.z = THREE.MathUtils.clamp(pos.z, -this.worldSize * 0.45, this.worldSize * 0.45);
+
+    this.player.mesh.visible = true;
+    this.player.mesh.rotation.y = this.camera.yaw;
+    this.camera.update(this.player, true);
+
     const groundY = this.world.getGroundY(pos.x, pos.z);
-    if (pos.y <= groundY) {
+    this.hud.updateParachute(pos.y - groundY, this._chuteOpen);
+    this.hud.update({
+      hp: this.player.hp, maxHp: this.player.maxHp,
+      shield: this.player.shield, maxShield: this.player.maxShield,
+      kills: this.player.kills, alive: this.aliveCount,
+      medkits: this.player.medkits,
+      timeLeft: this.maxTime, zoneTime: 35,
+      playerPos: pos, playerYaw: this.camera.yaw,
+      safeZone: this.safeZone.getInfo(),
+      landmarks: this.world.landmarkPoints,
+      plane: this.plane
+    });
+
+    if (pos.y <= groundY + 0.15) {
       pos.y = groundY;
       this._landPlayer();
     }
@@ -258,15 +277,13 @@ class BlockZoneGame {
 
   _landPlayer() {
     this.state = 'PLAYING';
+    if (this._jumpHandler) window.removeEventListener('keydown', this._jumpHandler);
+    this.player.setParachuteOpen(false);
     this.player.isGrounded = true;
     this.player.velocity.set(0, 0, 0);
+    this.camera.pitch = -0.10;
+    this.hud.hideParachute();
 
-    // Request pointer lock for mouse-look
-    setTimeout(() => {
-      this.canvas.requestPointerLock();
-    }, 400);
-
-    // Remove plane
     if (this.plane) {
       this.plane.dispose();
       this.plane = null;
@@ -274,162 +291,155 @@ class BlockZoneGame {
 
     this.hud.show();
     this.safeZone.start();
-    console.log('[BlockZone] Player landed. Game PLAYING!');
-  }
 
-  // ── BOT SPAWNING ─────────────────────────────────────────────────────────
-  _spawnBots() {
-    const positions = [
-      [80, -80], [-80, 80], [120, 40], [-120, -40],
-      [40, 120], [-40, -120], [90, 90], [-90, -90],
-      [150, -60], [-150, 60], [60, -140], [-60, 140],
-      [170, 10], [-170, -10], [0, -170], [130, 130],
-      [-130, -130], [100, -120], [-100, 120], [0, 0]
-    ];
-
-    positions.forEach((pos, i) => {
-      try {
-        const spawnPos = new THREE.Vector3(pos[0], 0, pos[1]);
-        const bot = new BotAI(this.scene, spawnPos, i);
-        this.bots.push(bot);
-      } catch (err) {
-        console.warn('Bot spawn error', err);
+    setTimeout(() => {
+      if (this.state === 'PLAYING' && this.canvas.requestPointerLock) {
+        try {
+          const p = this.canvas.requestPointerLock();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch (err) {}
       }
-    });
+    }, 250);
   }
 
-  // ── GAME OVER ────────────────────────────────────────────────────────────
+  _spawnBots() {
+    const count = this.totalPlayers - 1; // 29 bots
+    const lms = this.world.landmarkPoints;
+    for (let i = 0; i < count; i++) {
+      const lm = lms[i % lms.length];
+      const ang = Math.random() * Math.PI * 2;
+      const rad = 18 + Math.random() * 85;
+      const bx = THREE.MathUtils.clamp(lm.x + Math.cos(ang) * rad, -520, 520);
+      const bz = THREE.MathUtils.clamp(lm.z + Math.sin(ang) * rad, -520, 520);
+      const gy = this.world.getGroundY(bx, bz);
+      const bot = new BotAI(this.scene, new THREE.Vector3(bx, gy, bz), i);
+      this.bots.push(bot);
+    }
+    this.entities = [this.player, ...this.bots];
+  }
+
+  checkPlayerCount() {
+    const aliveBots = this.bots.filter(b => b && b.state !== 'DEAD' && b.health > 0).length;
+    this.aliveCount = aliveBots + (this.player.isDead ? 0 : 1);
+  }
+
   _handlePlayerDeath() {
     this.state = 'DEAD';
-    document.exitPointerLock();
+    if (document.pointerLockElement) try { document.exitPointerLock(); } catch (e) {}
     this._showScreen('death-screen');
-
-    const el = document.getElementById('death-kills');
-    if (el) el.textContent = this.player.kills;
-    const pl = document.getElementById('death-place');
-    if (pl) pl.textContent = `#${this.aliveCount}`;
+    const killerEl = document.getElementById('death-killer');
+    if (killerEl) killerEl.textContent = this.player.killerName || 'Enemy Fire';
+    const killsEl = document.getElementById('death-kills');
+    if (killsEl) killsEl.textContent = this.player.kills;
+    const placeEl = document.getElementById('death-place');
+    if (placeEl) placeEl.textContent = `#${this.aliveCount}`;
   }
 
   _handleVictory() {
     this.state = 'WIN';
-    document.exitPointerLock();
+    if (document.pointerLockElement) try { document.exitPointerLock(); } catch (e) {}
+    if (window.audioManager) window.audioManager.playVictory();
     this._showScreen('win-screen');
+    const winKills = document.getElementById('win-kills');
+    if (winKills) winKills.textContent = this.player.kills;
   }
 
-  // ── MAIN LOOP ────────────────────────────────────────────────────────────
   _animate() {
     requestAnimationFrame(() => this._animate());
-
-    const dt = Math.min(this.clock.getDelta(), 0.08);
+    const dt = Math.min(this.clock.getDelta(), 0.06);
 
     switch (this.state) {
       case 'MENU':
         this._updateMenuCamera(dt);
         break;
-
       case 'DROP':
         if (this.plane) this.plane.update(dt);
         this._updateDropCamera(dt);
         break;
-
       case 'PARACHUTE':
+        if (this.plane) this.plane.update(dt);
         this._updateParachute(dt);
         break;
-
       case 'PLAYING':
         this._updatePlaying(dt);
         break;
     }
 
+    this.weaponSystem.update(dt);
     this.renderer.render(this.scene, this.camera.camera);
   }
 
   _updateMenuCamera(dt) {
     if (!this._menuAngle) this._menuAngle = 0;
-    this._menuAngle += dt * 0.06;
-    const r = 80;
+    this._menuAngle += dt * 0.07;
     this.camera.camera.position.set(
-      Math.sin(this._menuAngle) * r,
-      35,
-      Math.cos(this._menuAngle) * r
+      Math.sin(this._menuAngle) * 180,
+      72,
+      Math.cos(this._menuAngle) * 180
     );
-    this.camera.camera.lookAt(new THREE.Vector3(0, 5, 0));
+    this.camera.camera.lookAt(new THREE.Vector3(0, 8, 0));
   }
 
   _updateDropCamera(dt) {
     if (!this.plane) return;
-    // Camera sits slightly behind and above the plane
     const pp = this.plane.mesh.position;
-    this.camera.camera.position.set(pp.x - 10, pp.y + 8, pp.z + 30);
-    this.camera.camera.lookAt(new THREE.Vector3(pp.x + 20, pp.y - 5, pp.z));
+    this.camera.camera.position.set(pp.x - 28, pp.y + 18, pp.z + 36);
+    this.camera.camera.lookAt(pp.x + 25, pp.y - 12, pp.z);
+    this.hud._drawMinimap(pp, 0, this.safeZone.getInfo(), this.world.landmarkPoints, this.plane);
   }
 
   _updatePlaying(dt) {
     this.matchTime += dt;
 
-    // Player movement
-    this.player.update(dt, this.camera, (x, z) => this.world.getGroundY(x, z));
+    this.player.update(dt, this.camera, this.world, this.weaponSystem);
+    this.camera.update(this.player, false);
 
-    // Camera follow
-    this.camera.update(this.player);
-
-    // Bots
-    const allEntities = [this.player, ...this.bots];
-    this.bots.forEach(bot => {
-      try {
-        if (bot && bot.update) bot.update(dt, allEntities, this.world, null, this.safeZone);
-      } catch (e) {}
-    });
-
-    // Safe zone damage
-    const inZone = this.safeZone.update(dt, [], this.player);
-    if (!inZone) {
-      this.player.takeDamage(8 * dt);
+    if (this._sunLight) {
+      const pp = this.player.mesh.position;
+      this._sunLight.target.position.set(pp.x, pp.y, pp.z);
+      this._sunLight.position.set(pp.x - 110, pp.y + 140, pp.z - 90);
     }
 
-    // Loot pickup
-    this.loot.checkPickup(this.player);
-
-    // Check deaths
-    this.bots = this.bots.filter(bot => {
-      if (!bot || bot.state === 'DEAD' || bot.health <= 0) {
-        this.aliveCount = Math.max(1, this.aliveCount - 1);
-        return false;
+    this.entities = [this.player, ...this.bots];
+    for (let i = 0; i < this.bots.length; i++) {
+      const bot = this.bots[i];
+      if (bot && bot.state !== 'DEAD') {
+        bot.update(dt, this.entities, this.world, this.weaponSystem, this.safeZone);
       }
-      return true;
-    });
+    }
 
-    // Win condition
-    if (this.bots.length === 0 && this.state === 'PLAYING') {
+    const inZone = this.safeZone.update(dt, this.entities, this.player);
+    if (!inZone) {
+      this.player.takeDamage(this.safeZone.getCurrentDps() * dt, { name: 'The Blue Zone' });
+    }
+
+    this.loot.checkPickup(this.player, dt);
+
+    this.bots = this.bots.filter(b => b && b.state !== 'DEAD' && b.health > 0);
+    this.aliveCount = this.bots.length + (this.player.isDead ? 0 : 1);
+
+    if (this.bots.length === 0 && !this.player.isDead) {
       this._handleVictory();
       return;
     }
 
-    // Player death
-    if (this.player.isDead && this.state === 'PLAYING') {
+    if (this.player.isDead) {
       this._handlePlayerDeath();
       return;
     }
 
-    // Time limit
-    if (this.matchTime >= this.maxTime && this.state === 'PLAYING') {
-      if (this.aliveCount <= 1) this._handleVictory();
-      else this._handlePlayerDeath();
-      return;
-    }
-
-    // HUD update
     this.hud.update({
-      hp:        this.player.hp,
-      maxHp:     this.player.maxHp,
-      shield:    this.player.shield,
-      maxShield: this.player.maxShield,
-      kills:     this.player.kills,
-      alive:     this.aliveCount,
-      timeLeft:  Math.max(0, this.maxTime - this.matchTime),
-      zoneTime:  this.safeZone.getTimeToShrink(),
+      hp: this.player.hp, maxHp: this.player.maxHp,
+      shield: this.player.shield, maxShield: this.player.maxShield,
+      kills: this.player.kills, alive: this.aliveCount,
+      medkits: this.player.medkits,
+      timeLeft: Math.max(0, this.maxTime - this.matchTime),
+      zoneTime: this.safeZone.getTimeToShrink(),
       playerPos: this.player.getPosition(),
-      safeZone:  this.safeZone.getInfo()
+      playerYaw: this.camera.yaw,
+      safeZone: this.safeZone.getInfo(),
+      landmarks: this.world.landmarkPoints,
+      plane: null
     });
   }
 
@@ -440,7 +450,6 @@ class BlockZoneGame {
   }
 }
 
-// ── Bootstrap ─────────────────────────────────────────────────────────────
 window.addEventListener('DOMContentLoaded', () => {
   new BlockZoneGame();
 });

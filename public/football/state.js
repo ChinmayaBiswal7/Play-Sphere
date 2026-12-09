@@ -541,6 +541,15 @@ export const gameState = {
     cardTypeShown: null // 'yellow' | 'red' | null
   },
 
+  stats: {
+    redPossessTime: 0,
+    bluePossessTime: 0,
+    redShots: 0,
+    blueShots: 0,
+    redTackles: 0,
+    blueTackles: 0
+  },
+
   homeTeam: {
     country: "Argentina",
     clubIndex: 0

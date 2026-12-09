@@ -89,7 +89,11 @@ export function kickBall(directionVec, force, spinVec = null) {
   if (gameState.ballDribbler) {
     gameState.lastTouchTeam = gameState.ballDribbler.team;
     gameState.lastTouchPlayer = gameState.ballDribbler;
-    if (typeof gameState.ballDribbler.triggerKick === 'function') {
+    if (gameState.ballMesh.position.y > 1.15 && typeof gameState.ballDribbler.triggerHeader === 'function') {
+      gameState.ballDribbler.triggerHeader();
+    } else if (force < 15.5 && typeof gameState.ballDribbler.triggerPass === 'function') {
+      gameState.ballDribbler.triggerPass();
+    } else if (typeof gameState.ballDribbler.triggerKick === 'function') {
       gameState.ballDribbler.triggerKick(force / 22.0);
     }
   }
@@ -315,30 +319,40 @@ function triggerFoulEvent(offender, victim) {
 }
 
 export function handleDribblingAndTackling(dt) {
-  // Player-to-player collision avoidance (separation)
+  if (!gameState.stats) {
+    gameState.stats = { redPossessTime: 0, bluePossessTime: 0, redShots: 0, blueShots: 0, redTackles: 0, blueTackles: 0 };
+  }
+
+  // Track real live possession time
+  if (gameState.ballDribbler) {
+    if (gameState.ballDribbler.team === TEAMS.RED) gameState.stats.redPossessTime += dt;
+    else if (gameState.ballDribbler.team === TEAMS.BLUE) gameState.stats.bluePossessTime += dt;
+  }
+
+  // Player-to-player collision avoidance (allow close body-to-body tackle contact on carrier)
   for (let i = 0; i < gameState.players.length; i++) {
     const p1 = gameState.players[i];
-    if (!p1 || p1.isGoalkeeper) continue;
+    if (!p1 || p1.isGoalkeeper || p1.isFallen) continue;
     for (let j = i + 1; j < gameState.players.length; j++) {
       const p2 = gameState.players[j];
-      if (!p2 || p2.isGoalkeeper) continue;
+      if (!p2 || p2.isGoalkeeper || p2.isFallen) continue;
+      const involvingCarrier = (p1 === gameState.ballDribbler || p2 === gameState.ballDribbler || p1.isTackling || p2.isTackling);
+      const minDist = involvingCarrier ? 0.72 : 1.35;
       const dist = p1.group.position.distanceTo(p2.group.position);
-      const minDist = 1.35; // minimum distance to avoid clumping
       if (dist < minDist) {
         const push = p1.group.position.clone().sub(p2.group.position);
         push.y = 0;
         if (push.lengthSq() < 0.001) {
           push.set(Math.random() - 0.5, 0, Math.random() - 0.5);
         }
-        push.normalize().multiplyScalar((minDist - dist) * 0.5);
+        push.normalize().multiplyScalar((minDist - dist) * 0.45);
         p1.group.position.add(push);
         p2.group.position.sub(push);
       }
     }
   }
 
-  // --- UNIFIED TACKLE & FOUL DETECTOR ---
-  // Auto-clear kickoffActive once ball leaves center
+  // --- UNIFIED SLIDE TACKLE, STANDING STEAL & FOUL ENGINE ---
   if (gameState.kickoffActive) {
     const ballDistFromCenter = Math.sqrt(
       gameState.ballMesh.position.x * gameState.ballMesh.position.x +
@@ -349,50 +363,142 @@ export function handleDribblingAndTackling(dt) {
     }
   }
 
-  if (gameState.ballDribbler && !gameState.foulState.active && !gameState.setPiece.active && !gameState.kickoffActive) {
+  const ballPos = gameState.ballMesh.position;
+  if (!gameState.foulState.active && !gameState.setPiece.active && !gameState.kickoffActive) {
     const carrier = gameState.ballDribbler;
-    
+
+    // 1. Active Slide Tackle Hitboxes (User Q/Square & AI lunges)
     gameState.players.forEach(pl => {
-      if (pl.isGoalkeeper || pl.team === carrier.team || pl.isStumbling || pl.isFallen) return;
+      if (!pl || pl.isGoalkeeper || pl.isFallen || !pl.isTackling || pl.hasAttemptedTackleHit) return;
+      if (pl.tackleTime > 0.42) return;
 
-      const dist = pl.group.position.distanceTo(carrier.group.position);
-      
-      const isUserTackling = (pl === gameState.userControlledPlayer && pl.isTackling && pl.tackleCooldown <= 0);
-      const isAITackling = (dist < 1.35 && pl.tackleCooldown <= 0 && Math.random() < 0.015); // lowered range and rate to prevent constant tackles
+      const distBall = pl.group.position.distanceTo(ballPos);
 
-      if (isUserTackling || isAITackling) {
-        if (dist < 1.15) {
-          // 1. CLEAN TACKLE (Inner zone)
+      if (!carrier) {
+        // Loose ball slide sweep
+        if (distBall < 1.9 && ballPos.y < 1.2) {
+          pl.hasAttemptedTackleHit = true;
           gameState.ballDribbler = pl;
           gameState.passTarget = null;
+          gameState.ballVelocity.set(0, 0, 0);
           if (pl.team === TEAMS.RED) {
             gameState.userControlledPlayer = pl;
+            gameState.stats.redTackles++;
+          } else {
+            gameState.stats.blueTackles++;
+          }
+          if (typeof AudioSynth.playTackle === 'function') AudioSynth.playTackle();
+        }
+        return;
+      }
+
+      if (carrier.team === pl.team) return;
+      const distCarrier = pl.group.position.distanceTo(carrier.group.position);
+      if (distBall < 2.3 || distCarrier < 2.05) {
+        pl.hasAttemptedTackleHit = true;
+        const toCarrier = carrier.group.position.clone().sub(pl.group.position).setY(0);
+        if (toCarrier.lengthSq() > 0.001) toCarrier.normalize();
+        const slideDir = pl.tackleDir || pl.facingDir;
+        const approachDot = slideDir.dot(toCarrier);
+        const isBallFirst = distBall <= distCarrier + 0.42 && approachDot > -0.2;
+
+        if (isBallFirst && Math.random() < 0.88) {
+          // Clean dispossess!
+          carrier.kickCooldown = 0.72;
+          carrier.triggerStumble();
+          gameState.ballDribbler = pl;
+          gameState.passTarget = null;
+          gameState.ballVelocity.set(0, 0, 0);
+          pl.kickCooldown = 0.25;
+          if (pl.team === TEAMS.RED) {
+            gameState.userControlledPlayer = pl;
+            gameState.stats.redTackles++;
+          } else {
+            gameState.stats.blueTackles++;
           }
           if (typeof AudioSynth.playTackle === 'function') AudioSynth.playTackle();
           else AudioSynth.playKick();
+          spawnGrassPuff(ballPos);
           if (typeof window.triggerFootballHaptic === 'function') {
-            window.triggerFootballHaptic(110, 0.60, 0.40, 55);
+            window.triggerFootballHaptic(120, 0.65, 0.45, 55);
           }
-          window.footballCameraShake = Math.max(window.footballCameraShake || 0, 0.16);
-          pl.tackleCooldown = 0.8;
-          pl.isTackling = false;
-        } else if (dist < 1.35) {
-          // 2. OUTER ZONE: 20% chance of foul, 80% chance of clean miss
-          pl.isTackling = false;
-          if (Math.random() < 0.20) {
-            pl.tackleCooldown = 1.8;
-            if (typeof window.triggerFootballHaptic === 'function') {
-              window.triggerFootballHaptic(240, 0.85, 0.65, [80, 30, 100]);
-            }
-            window.footballCameraShake = Math.max(window.footballCameraShake || 0, 0.30);
-            triggerFoulEvent(pl, carrier);
-          } else {
-            // Clean miss - no foul!
-            pl.tackleCooldown = 1.0;
+          window.footballCameraShake = Math.max(window.footballCameraShake || 0, 0.20);
+        } else if (distCarrier < 1.85 && (approachDot < -0.2 || Math.random() < 0.42)) {
+          // Late or from-behind trip -> Foul!
+          if (typeof window.triggerFootballHaptic === 'function') {
+            window.triggerFootballHaptic(240, 0.85, 0.65, [80, 30, 100]);
           }
+          window.footballCameraShake = Math.max(window.footballCameraShake || 0, 0.30);
+          triggerFoulEvent(pl, carrier);
+        } else {
+          // Glancing tackle -> knock ball loose
+          carrier.kickCooldown = 0.45;
+          gameState.ballDribbler = null;
+          const knockDir = slideDir.clone().multiplyScalar(8.5);
+          knockDir.y = 1.2;
+          kickBall(knockDir.normalize(), 9.0);
         }
       }
     });
+
+    // 2. Standing Steal / Body Dispossess & AI Tactical Slide Challenges
+    if (gameState.ballDribbler && !gameState.foulState.active) {
+      const activeCarrier = gameState.ballDribbler;
+      const diffMulti = gameState.gameDifficulty === 'easy' ? 0.45 : (gameState.gameDifficulty === 'pro' ? 0.80 : 1.0);
+
+      for (let i = 0; i < gameState.players.length; i++) {
+        const pl = gameState.players[i];
+        if (!pl || pl.isGoalkeeper || pl.team === activeCarrier.team || pl.isTackling || pl.isStumbling || pl.isFallen || pl.kickCooldown > 0) continue;
+
+        const distCarrier = pl.group.position.distanceTo(activeCarrier.group.position);
+        const distBall = pl.group.position.distanceTo(ballPos);
+
+        // User standing dispossess (closing down ball cleanly)
+        if (pl === gameState.userControlledPlayer && (distBall < 1.15 || distCarrier < 1.05)) {
+          activeCarrier.kickCooldown = 0.68;
+          activeCarrier.triggerStumble();
+          gameState.ballDribbler = pl;
+          gameState.passTarget = null;
+          pl.kickCooldown = 0.18;
+          gameState.stats.redTackles++;
+          if (typeof AudioSynth.playTackle === 'function') AudioSynth.playTackle();
+          if (typeof window.triggerFootballHaptic === 'function') {
+            window.triggerFootballHaptic(95, 0.50, 0.35, 45);
+          }
+          window.footballCameraShake = Math.max(window.footballCameraShake || 0, 0.14);
+          break;
+        }
+
+        // AI standing steal or tactical slide tackle
+        if (pl !== gameState.userControlledPlayer) {
+          const stealChance = (activeCarrier.isDribbling ? 0.08 : 0.22) * diffMulti;
+          if ((distBall < 1.12 || distCarrier < 1.02) && Math.random() < stealChance) {
+            activeCarrier.kickCooldown = 0.72;
+            activeCarrier.triggerStumble();
+            gameState.ballDribbler = pl;
+            gameState.passTarget = null;
+            pl.kickCooldown = 0.25;
+            if (pl.team === TEAMS.RED) {
+              gameState.userControlledPlayer = pl;
+              gameState.stats.redTackles++;
+            } else {
+              gameState.stats.blueTackles++;
+            }
+            if (typeof AudioSynth.playTackle === 'function') AudioSynth.playTackle();
+            if (typeof window.triggerFootballHaptic === 'function') {
+              window.triggerFootballHaptic(110, 0.55, 0.40, 50);
+            }
+            window.footballCameraShake = Math.max(window.footballCameraShake || 0, 0.16);
+            break;
+          } else if (distBall >= 1.45 && distBall < 2.65 && pl.tackleCooldown <= 0 && Math.random() < 0.022 * diffMulti) {
+            const toBall = ballPos.clone().sub(pl.group.position).setY(0);
+            if (toBall.lengthSq() > 0.01) {
+              pl.triggerTackle(toBall.normalize());
+            }
+          }
+        }
+      }
+    }
   }
 
   // Goalkeepers AI tracking
@@ -476,28 +582,40 @@ export function handleDribblingAndTackling(dt) {
     }
   });
 
-  // 1. Find nearest outfield players to ball for each team
+  // 1. Find nearest and second-nearest outfield players to ball for each team
   let nearestRed = null, minDistRed = Infinity;
   let nearestBlue = null, minDistBlue = Infinity;
-  
+  let secondBlue = null, secondDistBlue = Infinity;
+
   gameState.players.forEach(pl => {
     if (pl.isGoalkeeper) return;
     const d = pl.group.position.distanceTo(gameState.ballMesh.position);
     if (pl.team === TEAMS.RED) {
       if (d < minDistRed) { minDistRed = d; nearestRed = pl; }
-    } else {
-      if (d < minDistBlue) { minDistBlue = d; nearestBlue = pl; }
+    } else if (pl.team === TEAMS.BLUE) {
+      if (d < minDistBlue) {
+        secondDistBlue = minDistBlue; secondBlue = nearestBlue;
+        minDistBlue = d; nearestBlue = pl;
+      } else if (d < secondDistBlue) {
+        secondDistBlue = d; secondBlue = pl;
+      }
     }
   });
+
+  const clampPlayerToPitch = (pl) => {
+    pl.group.position.x = THREE.MathUtils.clamp(pl.group.position.x, -PITCH_LENGTH / 2 - 2.0, PITCH_LENGTH / 2 + 2.0);
+    pl.group.position.z = THREE.MathUtils.clamp(pl.group.position.z, -PITCH_WIDTH / 2 - 2.0, PITCH_WIDTH / 2 + 2.0);
+  };
 
   // 2. Outfielders updates
   gameState.players.forEach(pl => {
     if (pl.isGoalkeeper) return;
-    
+
     // Update player animations and stamina
     pl.update(dt, pl === gameState.userControlledPlayer);
+    clampPlayerToPitch(pl);
 
-    // If a set piece OR kickoff is active, freeze all AI movement (only user-controlled player may act)
+    // If a set piece OR kickoff is active, freeze all AI movement
     if ((gameState.setPiece && gameState.setPiece.active) || gameState.kickoffActive) {
       if (pl !== gameState.userControlledPlayer) {
         pl.velocity.set(0, 0, 0);
@@ -505,39 +623,42 @@ export function handleDribblingAndTackling(dt) {
       return;
     }
 
-    if (pl.isFallen) {
-      pl.velocity.set(0, 0, 0);
+    if (pl.isFallen || pl.isTackling) {
+      if (pl.isFallen) pl.velocity.set(0, 0, 0);
       return;
     }
 
-    if (pl.isStumbling) return; // Stumbling disables possession / tackle logic
+    if (pl.isStumbling) return;
 
     const dist = pl.group.position.distanceTo(gameState.ballMesh.position);
-    if (dist < 1.2 && !pl.isTackling && pl.kickCooldown <= 0 && gameState.ballMesh.position.y < 1.5) {
-      // Pass Protection: If a teammate pass is active, only the receiver can touch it
-      if (gameState.passTarget && pl.team === TEAMS.RED && pl !== gameState.passTarget) {
-        return;
-      }
-      if (gameState.passTarget && pl.team === TEAMS.BLUE && pl !== gameState.passTarget) {
-        // Also apply pass protection to opponent AI passes
+    if (dist < 1.32 && pl.kickCooldown <= 0 && gameState.ballMesh.position.y < 2.35) {
+      // Pass protection ONLY stops same-team players from stealing a teammate's intended pass; opponents CAN intercept!
+      if (gameState.passTarget && pl.team === gameState.passTarget.team && pl !== gameState.passTarget) {
         return;
       }
 
       if (gameState.ballDribbler === null || gameState.ballDribbler === pl) {
         gameState.lastTouchTeam = pl.team;
         gameState.lastTouchPlayer = pl;
-        // Cushion first touch if ball is moving fast
-        if (gameState.ballVelocity.length() > 10.0) {
-          const cushion = pl.isDribbling ? 0.08 : 0.32;
+        // High ball -> Aerial header reception / cushion
+        if (gameState.ballMesh.position.y > 1.15 && gameState.ballDribbler === null) {
+          if (typeof pl.triggerHeader === 'function') pl.triggerHeader();
+          gameState.ballVelocity.multiplyScalar(0.22);
+          gameState.ballMesh.position.y = gameState.ballRadius + 0.1;
+          pl.kickCooldown = 0.22;
+          gameState.ballDribbler = pl;
+          if (pl.team === TEAMS.RED) gameState.userControlledPlayer = pl;
+          gameState.passTarget = null;
+        } else if (gameState.ballVelocity.length() > 10.5 && gameState.ballDribbler === null) {
+          const cushion = pl.isDribbling ? 0.08 : 0.25;
           gameState.ballVelocity.multiplyScalar(cushion);
           if (cannonBallBody) {
             cannonBallBody.velocity.set(gameState.ballVelocity.x, gameState.ballVelocity.y, gameState.ballVelocity.z);
           }
-          pl.stamina = Math.max(0, pl.stamina - 2.0);
-          pl.kickCooldown = 0.18;
+          pl.stamina = Math.max(0, pl.stamina - 1.5);
+          pl.kickCooldown = 0.14;
         } else {
           gameState.ballDribbler = pl;
-          // If this is the intended pass receiver, switch control and clear passTarget
           if (pl.team === TEAMS.RED) {
             if (gameState.passTarget === pl || !gameState.passTarget) {
               gameState.userControlledPlayer = pl;
@@ -558,50 +679,178 @@ export function handleDribblingAndTackling(dt) {
     // User Controlled Outfielder: skip AI logic
     if (pl === gameState.userControlledPlayer) return;
 
-    // AI Logic: Team RED (Teammates)
+    // AI Logic: Team RED (Teammates making smart runs & pressing)
     if (pl.team === TEAMS.RED) {
-      if (gameState.passTarget && gameState.passTarget.team === TEAMS.RED) {
-        if (pl === gameState.passTarget) {
-          // Only the receiver runs towards the ball
-          const diff = gameState.ballMesh.position.clone().sub(pl.group.position);
-          const speed = pl.stamina > 15 ? pl.sprintSpeed : pl.speed;
-          pl.velocity.copy(diff).normalize().multiplyScalar(speed * 0.76);
+      if (gameState.passTarget && gameState.passTarget.team === TEAMS.RED && pl === gameState.passTarget) {
+        const diff = gameState.ballMesh.position.clone().sub(pl.group.position).setY(0);
+        if (diff.lengthSq() > 0.01) {
+          const speed = pl.stamina > 15 ? pl.sprintSpeed * 0.84 : pl.speed;
+          pl.velocity.copy(diff).normalize().multiplyScalar(speed);
+          pl.facingDir.copy(pl.velocity).normalize();
+          pl.group.position.addScaledVector(pl.velocity, dt);
+          pl.group.rotation.y = Math.atan2(pl.facingDir.x, pl.facingDir.z);
+        }
+      } else if (pl === nearestRed && (!gameState.ballDribbler || gameState.ballDribbler.team !== TEAMS.RED)) {
+        const diff = gameState.ballMesh.position.clone().sub(pl.group.position).setY(0);
+        if (diff.lengthSq() > 0.01) {
+          const speed = pl.stamina > 15 ? pl.sprintSpeed * 0.78 : pl.speed;
+          pl.velocity.copy(diff).normalize().multiplyScalar(speed);
+          pl.facingDir.copy(pl.velocity).normalize();
+          pl.group.position.addScaledVector(pl.velocity, dt);
+          pl.group.rotation.y = Math.atan2(pl.facingDir.x, pl.facingDir.z);
+        }
+      } else {
+        const slot = pl.formationSlotPos || { x: -20, z: 0 };
+        const ballShiftX = THREE.MathUtils.clamp(gameState.ballMesh.position.x * 0.35, -18, 22);
+        const attackBoost = (gameState.ballDribbler && gameState.ballDribbler.team === TEAMS.RED) ? 14.0 : -6.0;
+        const target = new THREE.Vector3(
+          THREE.MathUtils.clamp(slot.x + ballShiftX * 0.5 + attackBoost, -PITCH_LENGTH / 2 + 8, PITCH_LENGTH / 2 - 5),
+          0,
+          slot.z
+        );
+        const diff = target.sub(pl.group.position).setY(0);
+        if (diff.length() > 2.2) {
+          pl.velocity.copy(diff).normalize().multiplyScalar(pl.speed * 0.72);
           pl.facingDir.copy(pl.velocity).normalize();
           pl.group.position.addScaledVector(pl.velocity, dt);
           pl.group.rotation.y = Math.atan2(pl.facingDir.x, pl.facingDir.z);
         } else {
-          // Others maintain formation slots
-          const slot = pl.formationSlotPos || { x: -20, z: 0 };
-          const target = new THREE.Vector3(slot.x, 0, slot.z);
-          const diff = target.sub(pl.group.position);
-          if (diff.length() > 2.0) {
-            pl.velocity.copy(diff).normalize().multiplyScalar(pl.speed * 0.65);
+          pl.velocity.set(0, 0, 0);
+        }
+      }
+      clampPlayerToPitch(pl);
+    }
+
+    // AI Logic: Team BLUE (Smart Opponent Attacking, Passing, Steering & Pressing)
+    if (pl.team === TEAMS.BLUE) {
+      const diffMulti = gameState.gameDifficulty === 'easy' ? 0.65 : (gameState.gameDifficulty === 'pro' ? 0.92 : 1.15);
+
+      if (gameState.ballDribbler === pl) {
+        const opponentGoalX = -PITCH_LENGTH / 2;
+        const gkZ = gameState.userGoalKeeper ? gameState.userGoalKeeper.group.position.z : 0;
+        const aimZ = gkZ >= 0 ? -GOAL_WIDTH * 0.32 : GOAL_WIDTH * 0.32;
+        const goalTarget = new THREE.Vector3(opponentGoalX, 0, aimZ);
+
+        // Scan ahead for defenders blocking path
+        let nearestDefender = null;
+        let nearestDefenderDist = Infinity;
+        gameState.players.forEach(p => {
+          if (p.team === TEAMS.RED && !p.isGoalkeeper && !p.isFallen) {
+            const d = p.group.position.distanceTo(pl.group.position);
+            if (d < nearestDefenderDist) {
+              nearestDefenderDist = d;
+              nearestDefender = p;
+            }
+          }
+        });
+
+        // Shooting decision in dangerous range
+        if (pl.group.position.x < -15 && Math.abs(pl.group.position.z) < 22 && (pl.group.position.x < -30 || nearestDefenderDist < 4.5 || Math.random() < 0.055)) {
+          pl.kickCooldown = 1.0;
+          gameState.ballDribbler = null;
+          const targetDir = goalTarget.clone().sub(gameState.ballMesh.position).normalize();
+          targetDir.y += 0.16 + Math.random() * 0.12;
+          kickBall(targetDir.normalize(), 24 + Math.random() * 7);
+          gameState.shotTaker = pl;
+          gameState.stats.blueShots++;
+          return;
+        }
+
+        // Passing decision under pressure or buildup
+        let bestTeammate = null;
+        if (nearestDefenderDist < 6.8 || Math.random() < 0.025) {
+          let bestScore = -Infinity;
+          const myDistToGoal = Math.abs(pl.group.position.x - opponentGoalX);
+          gameState.players.forEach(tm => {
+            if (tm.team === TEAMS.BLUE && tm !== pl && !tm.isGoalkeeper && !tm.isStumbling && !tm.isFallen) {
+              const distToTeammate = tm.group.position.distanceTo(pl.group.position);
+              if (distToTeammate > 6.0 && distToTeammate < 38.0) {
+                const tmDistToGoal = Math.abs(tm.group.position.x - opponentGoalX);
+                const progress = myDistToGoal - tmDistToGoal;
+                if (progress > -4.0) {
+                  let defendersNear = 0;
+                  gameState.players.forEach(p => {
+                    if (p.team === TEAMS.RED && !p.isGoalkeeper && p.group.position.distanceTo(tm.group.position) < 6.0) {
+                      defendersNear++;
+                    }
+                  });
+                  const score = progress - defendersNear * 7.0;
+                  if (score > bestScore) { bestScore = score; bestTeammate = tm; }
+                }
+              }
+            }
+          });
+          if (bestTeammate && bestScore > -1.0) {
+            pl.kickCooldown = 0.6;
+            gameState.ballDribbler = null;
+            const passDir = bestTeammate.group.position.clone().sub(gameState.ballMesh.position).normalize();
+            const pDist = bestTeammate.group.position.distanceTo(pl.group.position);
+            const passSpeed = Math.min(13.5 + pDist * 0.18, 22.0);
+            passDir.y = pDist > 22.0 ? 0.22 : 0.04;
+            kickBall(passDir, passSpeed);
+            gameState.passTarget = bestTeammate;
+            return;
+          }
+        }
+
+        // Smart Dribble Steering: dodge laterally around nearest defender ahead
+        const moveDir = new THREE.Vector3(opponentGoalX, 0, 0).sub(pl.group.position).setY(0).normalize();
+        if (nearestDefender && nearestDefenderDist < 6.5) {
+          const toDef = nearestDefender.group.position.clone().sub(pl.group.position).setY(0).normalize();
+          if (moveDir.dot(toDef) > 0.35) {
+            const sideSign = (nearestDefender.group.position.z >= pl.group.position.z) ? -1 : 1;
+            moveDir.z += sideSign * 0.85;
+            moveDir.normalize();
+          }
+        }
+        const dribbleSpeed = nearestDefenderDist > 7.5 ? pl.sprintSpeed * 0.82 * diffMulti : pl.speed * diffMulti;
+        pl.velocity.copy(moveDir).multiplyScalar(dribbleSpeed);
+        pl.facingDir.copy(moveDir);
+        pl.group.position.addScaledVector(pl.velocity, dt);
+        pl.group.rotation.y = Math.atan2(pl.facingDir.x, pl.facingDir.z);
+      } else {
+        if (gameState.passTarget && gameState.passTarget.team === TEAMS.BLUE && pl === gameState.passTarget) {
+          const diff = gameState.ballMesh.position.clone().sub(pl.group.position).setY(0);
+          if (diff.lengthSq() > 0.01) {
+            pl.velocity.copy(diff).normalize().multiplyScalar(pl.sprintSpeed * 0.85 * diffMulti);
             pl.facingDir.copy(pl.velocity).normalize();
             pl.group.position.addScaledVector(pl.velocity, dt);
             pl.group.rotation.y = Math.atan2(pl.facingDir.x, pl.facingDir.z);
           }
-        }
-      } else {
-        if (pl === nearestRed) {
-          // Chase ball
-          const diff = gameState.ballMesh.position.clone().sub(pl.group.position);
-          const speed = pl.stamina > 15 ? pl.sprintSpeed : pl.speed;
-          pl.velocity.copy(diff).normalize().multiplyScalar(speed * 0.72);
-          pl.facingDir.copy(pl.velocity).normalize();
-          pl.group.position.addScaledVector(pl.velocity, dt);
-          pl.group.rotation.y = Math.atan2(pl.facingDir.x, pl.facingDir.z);
-        } else {
-          // Return to formation slot
-          const slot = pl.formationSlotPos || { x: -20, z: 0 };
-          const target = new THREE.Vector3(slot.x, 0, slot.z);
-          if (gameState.ballDribbler && gameState.ballDribbler.team === TEAMS.RED) {
-            target.x += 14.0; // push forward
-          } else if (gameState.ballDribbler && gameState.ballDribbler.team === TEAMS.BLUE) {
-            target.x -= 8.0; // pull back
+        } else if (pl === nearestBlue) {
+          // Primary pressegate: sprint & intercept slightly ahead of ball path
+          const intercept = gameState.ballMesh.position.clone().addScaledVector(gameState.ballVelocity, 0.14);
+          const diff = intercept.sub(pl.group.position).setY(0);
+          if (diff.lengthSq() > 0.01) {
+            const pressSpeed = (diff.length() > 3.5 ? pl.sprintSpeed * 0.88 : pl.speed * 1.05) * diffMulti;
+            pl.velocity.copy(diff).normalize().multiplyScalar(pressSpeed);
+            pl.facingDir.copy(pl.velocity).normalize();
+            pl.group.position.addScaledVector(pl.velocity, dt);
+            pl.group.rotation.y = Math.atan2(pl.facingDir.x, pl.facingDir.z);
           }
-          const diff = target.sub(pl.group.position);
-          if (diff.length() > 2.0) {
-            pl.velocity.copy(diff).normalize().multiplyScalar(pl.speed * 0.68);
+        } else if (pl === secondBlue && gameState.ballDribbler && gameState.ballDribbler.team === TEAMS.RED) {
+          // Goal-side cover defender tracks halfway between carrier and Blue goal
+          const ownGoal = new THREE.Vector3(PITCH_LENGTH / 2 - 8, 0, 0);
+          const coverPt = gameState.ballMesh.position.clone().lerp(ownGoal, 0.34);
+          const diff = coverPt.sub(pl.group.position).setY(0);
+          if (diff.length() > 1.5) {
+            pl.velocity.copy(diff).normalize().multiplyScalar(pl.speed * 0.92 * diffMulti);
+            pl.facingDir.copy(pl.velocity).normalize();
+            pl.group.position.addScaledVector(pl.velocity, dt);
+            pl.group.rotation.y = Math.atan2(pl.facingDir.x, pl.facingDir.z);
+          }
+        } else {
+          const slot = pl.formationSlotPos || { x: -20, z: 0 };
+          const ballShiftX = THREE.MathUtils.clamp(gameState.ballMesh.position.x * 0.38, -22, 18);
+          const pressShift = (gameState.ballDribbler && gameState.ballDribbler.team === TEAMS.BLUE) ? -12.0 : 6.0;
+          const target = new THREE.Vector3(
+            THREE.MathUtils.clamp(-slot.x + ballShiftX * 0.5 + pressShift, -PITCH_LENGTH / 2 + 5, PITCH_LENGTH / 2 - 8),
+            0,
+            -slot.z
+          );
+          const diff = target.sub(pl.group.position).setY(0);
+          if (diff.length() > 2.2) {
+            pl.velocity.copy(diff).normalize().multiplyScalar(pl.speed * 0.75 * diffMulti);
             pl.facingDir.copy(pl.velocity).normalize();
             pl.group.position.addScaledVector(pl.velocity, dt);
             pl.group.rotation.y = Math.atan2(pl.facingDir.x, pl.facingDir.z);
@@ -610,157 +859,7 @@ export function handleDribblingAndTackling(dt) {
           }
         }
       }
-    }
-
-    // AI Logic: Team BLUE (Opponent AI)
-    if (pl.team === TEAMS.BLUE) {
-      const diffMulti = gameState.gameDifficulty === "easy" ? 0.58 : (gameState.gameDifficulty === "pro" ? 0.85 : 1.15);
-      
-      if (gameState.ballDribbler === pl) {
-        // Attack: Dribble towards user's goal
-        const opponentGoalX = -PITCH_LENGTH / 2;
-        const goalTarget = new THREE.Vector3(opponentGoalX, 0, 0);
-        
-        // --- AI PASSING DECISION ---
-        // Scan for nearby defenders
-        let nearestDefenderDist = Infinity;
-        gameState.players.forEach(p => {
-          if (p.team === TEAMS.RED && !p.isGoalkeeper) {
-            const d = p.group.position.distanceTo(pl.group.position);
-            if (d < nearestDefenderDist) nearestDefenderDist = d;
-          }
-        });
-
-        let shouldPass = false;
-        let bestTeammate = null;
-
-        // If defender is closing in, or occasionally to keep play dynamic, look to pass the ball!
-        if (nearestDefenderDist < 7.0 || Math.random() < 0.02) {
-          let bestScore = -Infinity;
-
-          gameState.players.forEach(tm => {
-            if (tm.team === TEAMS.BLUE && tm !== pl && !tm.isGoalkeeper && !tm.isStumbling && !tm.isFallen) {
-              const distToTeammate = tm.group.position.distanceTo(pl.group.position);
-              // Only pass to teammates in reasonable passing range (7.0 to 36.0 units)
-              if (distToTeammate > 7.0 && distToTeammate < 36.0) {
-                // Calculate distance to user's goal
-                const myDistToGoal = Math.abs(pl.group.position.x - opponentGoalX);
-                const tmDistToGoal = Math.abs(tm.group.position.x - opponentGoalX);
-                
-                // We want to pass FORWARD (teammate closer to target goal)
-                const isForward = tmDistToGoal < myDistToGoal;
-
-                if (isForward) {
-                  // Count defenders near teammate to avoid passing to marked targets
-                  let defendersNearTeammate = 0;
-                  gameState.players.forEach(p => {
-                    if (p.team === TEAMS.RED && !p.isGoalkeeper) {
-                      if (p.group.position.distanceTo(tm.group.position) < 6.5) {
-                        defendersNearTeammate++;
-                      }
-                    }
-                  });
-
-                  // Score: positive for forward progress, penalty for defenders near receiver
-                  const progress = myDistToGoal - tmDistToGoal;
-                  const score = progress - (defendersNearTeammate * 8.0);
-
-                  if (score > bestScore) {
-                    bestScore = score;
-                    bestTeammate = tm;
-                  }
-                }
-              }
-            }
-          });
-
-          // If we found a good teammate forward who is relatively open, pass!
-          if (bestTeammate && bestScore > -2.0) {
-            shouldPass = true;
-          }
-        }
-
-        if (shouldPass && bestTeammate) {
-          pl.kickCooldown = 0.6;
-          gameState.ballDribbler = null;
-          const passDir = bestTeammate.group.position.clone().sub(gameState.ballMesh.position).normalize();
-          const dist = bestTeammate.group.position.distanceTo(pl.group.position);
-          
-          // Determine speed and loft: longer distance needs a lob
-          const passSpeed = Math.min(13.0 + dist * 0.18, 22.0);
-          passDir.y = dist > 22.0 ? 0.22 : 0.05; // Lob for long pass, flat for short
-          
-          kickBall(passDir, passSpeed);
-          gameState.passTarget = bestTeammate;
-          return;
-        }
-
-        // Otherwise, dribble forward
-        const diff = goalTarget.clone().sub(pl.group.position);
-        pl.velocity.copy(diff).normalize().multiplyScalar(pl.speed * diffMulti);
-        pl.facingDir.copy(pl.velocity).normalize();
-        pl.group.position.addScaledVector(pl.velocity, dt);
-        pl.group.rotation.y = Math.atan2(pl.facingDir.x, pl.facingDir.z);
-
-        // Shoot if in range
-        if (pl.group.position.x < -18 && Math.random() < 0.045) {
-          pl.kickCooldown = 1.0;
-          gameState.ballDribbler = null;
-          const targetDir = goalTarget.clone().sub(gameState.ballMesh.position).normalize();
-          targetDir.y += 0.22;
-          kickBall(targetDir, 25 + Math.random() * 8);
-          gameState.shotTaker = pl;
-        }
-      } else {
-        // If a BLUE teammate pass is active, only the receiver runs towards the ball
-        if (gameState.passTarget && gameState.passTarget.team === TEAMS.BLUE) {
-          if (pl === gameState.passTarget) {
-            const diff = gameState.ballMesh.position.clone().sub(pl.group.position);
-            pl.velocity.copy(diff).normalize().multiplyScalar(pl.speed * diffMulti);
-            pl.facingDir.copy(pl.velocity).normalize();
-            pl.group.position.addScaledVector(pl.velocity, dt);
-            pl.group.rotation.y = Math.atan2(pl.facingDir.x, pl.facingDir.z);
-          } else {
-            // Others return to slots
-            const slot = pl.formationSlotPos || { x: -20, z: 0 };
-            const target = new THREE.Vector3(-slot.x, 0, -slot.z);
-            const diff = target.sub(pl.group.position);
-            if (diff.length() > 2.0) {
-              pl.velocity.copy(diff).normalize().multiplyScalar(pl.speed * 0.68 * diffMulti);
-              pl.facingDir.copy(pl.velocity).normalize();
-              pl.group.position.addScaledVector(pl.velocity, dt);
-              pl.group.rotation.y = Math.atan2(pl.facingDir.x, pl.facingDir.z);
-            }
-          }
-        } else {
-          // Normal behavior: chase ball / press Red ball carrier
-          if (pl === nearestBlue) {
-            const diff = gameState.ballMesh.position.clone().sub(pl.group.position);
-            pl.velocity.copy(diff).normalize().multiplyScalar(pl.speed * diffMulti);
-            pl.facingDir.copy(pl.velocity).normalize();
-            pl.group.position.addScaledVector(pl.velocity, dt);
-            pl.group.rotation.y = Math.atan2(pl.facingDir.x, pl.facingDir.z);
-          } else {
-            // Return to formation slot
-            const slot = pl.formationSlotPos || { x: -20, z: 0 };
-            const target = new THREE.Vector3(-slot.x, 0, -slot.z);
-            if (gameState.ballDribbler && gameState.ballDribbler.team === TEAMS.BLUE) {
-              target.x -= 14.0;
-            } else if (gameState.ballDribbler && gameState.ballDribbler.team === TEAMS.RED) {
-              target.x += 8.0;
-            }
-            const diff = target.sub(pl.group.position);
-            if (diff.length() > 2.0) {
-              pl.velocity.copy(diff).normalize().multiplyScalar(pl.speed * 0.68 * diffMulti);
-              pl.facingDir.copy(pl.velocity).normalize();
-              pl.group.position.addScaledVector(pl.velocity, dt);
-              pl.group.rotation.y = Math.atan2(pl.facingDir.x, pl.facingDir.z);
-            } else {
-              pl.velocity.set(0, 0, 0);
-            }
-          }
-        }
-      }
+      clampPlayerToPitch(pl);
     }
   });
 }

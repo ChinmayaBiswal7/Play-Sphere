@@ -34,7 +34,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
   
   <!-- CSS Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=14">
+  <link rel="stylesheet" href="style.css?v=18">
 
   <!-- Libraries -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.147.0/three.min.js"></script>
@@ -118,6 +118,9 @@
       <canvas id="radar-canvas" width="220" height="130"></canvas>
     </div>
 
+    <!-- Sound Toggle -->
+    <button class="sound-toggle-btn" id="sound-btn">🔊 SOUND: ON</button>
+
     <button class="pause-trigger-btn" id="hud-pause-btn">|| PAUSE</button>
   </div>
 
@@ -165,15 +168,11 @@
     </div>
   </div>
 
-  <!-- Main Menu Overlay -->
-  <div class="menu-overlay" id="main-menu-screen">
+  <!-- Main Menu Overlay (hidden while #game-loader boot overlay is active) -->
+  <div class="menu-overlay boot-hidden" id="main-menu-screen">
     
-    <!-- Live Moving Background Slideshow -->
-    <div class="slideshow-container">
-      <div class="slide" style="background-image: url('/football_menu_bg.png');"></div>
-      <div class="slide" style="background-image: url('/football_menu_bg2.png');"></div>
-      <div class="slide" style="background-image: url('/football_menu_bg3.png');"></div>
-    </div>
+    <!-- Live 3D Stadium Backdrop Tint (no static image) -->
+    <div class="live-3d-menu-backdrop"></div>
 
     <!-- Next-Gen Widescreen Landing Dashboard -->
     <div class="football-dashboard" id="menu-dashboard-view">
@@ -392,9 +391,9 @@
         <div style="font-family: 'Orbitron', sans-serif; font-size: 0.85rem; color: rgba(255,255,255,0.6);">CLASSIC MATCH</div>
       </div>
 
-      <div style="display: flex; gap: 28px; flex-wrap: wrap; width: 100%; justify-content: center; margin-top: 10px;">
+      <div style="display: flex; gap: 18px; flex-wrap: wrap; width: 100%; justify-content: center; margin-top: 8px;">
         <!-- Left Column: Home Selector -->
-        <div class="team-selection-col premium-selection-card home" style="flex: 1; min-width: 340px; max-width: 480px; text-align: center;">
+        <div class="team-selection-col premium-selection-card home" style="flex: 1; min-width: 260px; max-width: 460px; text-align: center;">
           <div style="font-size: 0.95rem; font-weight: 900; color: #a3e635; margin-bottom: 14px; font-family: 'Orbitron', sans-serif; letter-spacing: 2px;">HOME SQUAD</div>
           
           <!-- Gender toggle -->
@@ -431,7 +430,7 @@
         </div>
 
         <!-- Center Column: Advantage Settings -->
-        <div style="width: 220px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 20px; text-align: center; font-family: 'Orbitron', sans-serif;">
+        <div style="width: 175px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 14px; text-align: center; font-family: 'Orbitron', sans-serif;">
           <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 16px; border-radius: 12px; width: 100%; box-shadow: 0 4px 15px rgba(0,0,0,0.25); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);">
             <div style="font-size: 0.68rem; color: rgba(255,255,255,0.45); font-weight: bold; margin-bottom: 6px; letter-spacing: 1.5px;">ADVANTAGE SETTINGS</div>
             <strong style="font-size: 0.95rem; color: #fff; font-weight: 900; text-shadow: 0 0 10px rgba(255,255,255,0.15);">OFF</strong>
@@ -444,7 +443,7 @@
         </div>
 
         <!-- Right Column: Away Selector -->
-        <div class="team-selection-col premium-selection-card away" style="flex: 1; min-width: 340px; max-width: 480px; text-align: center;">
+        <div class="team-selection-col premium-selection-card away" style="flex: 1; min-width: 260px; max-width: 460px; text-align: center;">
           <div style="font-size: 0.95rem; font-weight: 900; color: #38bdf8; margin-bottom: 14px; font-family: 'Orbitron', sans-serif; letter-spacing: 2px;">AWAY SQUAD</div>
           
           <!-- Gender toggle -->
@@ -482,7 +481,7 @@
       </div>
 
       <!-- Action buttons -->
-      <div style="display: flex; justify-content: flex-end; gap: 12px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 16px; margin-top: 20px;">
+      <div style="display: flex; justify-content: flex-end; gap: 12px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 16px; padding-right: 76px; margin-top: 20px;">
         <button class="menu-btn secondary-btn" id="btn-back-to-dash" style="padding: 10px 20px; border-radius: 6px; font-family: 'Orbitron', sans-serif; cursor: pointer; border: 1px solid rgba(255,255,255,0.2); background: transparent; color: #fff;">BACK TO HOME</button>
         <button class="menu-btn primary-btn" id="btn-confirm-teams" style="padding: 10px 24px; border-radius: 6px; font-family: 'Orbitron', sans-serif; cursor: pointer; border: none; background: #a3e635; color: #000; font-weight: bold; box-shadow: 0 4px 15px rgba(163,230,53,0.3);">CONFIRM TEAMS ▶</button>
       </div>
@@ -509,7 +508,7 @@
       </div>
 
       <!-- 3-Column Body -->
-      <div style="display: flex; justify-content: space-between; align-items: center; gap: 24px; width: 100%; flex: 1; margin-bottom: 20px;">
+      <div class="preview-columns-row" style="display: flex; justify-content: space-between; align-items: center; gap: 20px; width: 100%; flex: 1; margin-bottom: 16px; flex-wrap: wrap;">
 
         <!-- Left: Home Captain -->
         <div style="flex: 1; min-width: 0; text-align: center; display: flex; flex-direction: column; align-items: center;">
@@ -539,7 +538,7 @@
         </div>
 
         <!-- Center: Actions -->
-        <div style="flex: 0 0 auto; width: 300px; display: flex; flex-direction: column; gap: 14px; align-items: center; justify-content: center; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); border-radius: 20px; padding: 24px 16px; backdrop-filter: blur(10px); box-shadow: inset 0 0 20px rgba(255,255,255,0.02);">
+        <div class="preview-center-actions" style="flex: 0 0 auto; width: 270px; max-width: 100%; display: flex; flex-direction: column; gap: 12px; align-items: center; justify-content: center; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 20px; padding: 20px 14px; backdrop-filter: blur(10px); box-shadow: inset 0 0 20px rgba(255,255,255,0.02); margin: 0 auto;">
           
           <button class="menu-btn primary-btn" id="menu-start-btn" style="width: 100%; padding: 14px 24px; font-size: 1rem; border-radius: 30px; font-weight: 900; font-family: 'Orbitron', sans-serif; background: #a3e635; color: #000; border: none; cursor: pointer; box-shadow: var(--glow-lime); transition: all 0.25s ease; letter-spacing: 1.5px; text-transform: uppercase;">⚡ START MATCH</button>
 
@@ -603,14 +602,14 @@
       </div><!-- end 3-col body -->
 
       <!-- Full-Width Settings Footer Bar -->
-      <div style="width: 100vw; margin-left: -60px; margin-right: -60px; margin-top: auto; background: rgba(0, 0, 0, 0.7); border-top: 1.5px solid rgba(255, 255, 255, 0.08); padding: 18px 60px; display: flex; justify-content: center; gap: 32px; font-size: 0.72rem; color: rgba(255,255,255,0.65); font-family: 'Orbitron', sans-serif; box-shadow: 0 -8px 32px rgba(0,0,0,0.4); box-sizing: border-box;">
+      <div style="width: 100%; margin-top: auto; background: rgba(0, 0, 0, 0.72); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; padding: 14px 20px; display: flex; justify-content: center; flex-wrap: wrap; gap: 18px; font-size: 0.72rem; color: rgba(255,255,255,0.65); font-family: 'Orbitron', sans-serif; box-sizing: border-box;">
         <div>STADIUM: <strong style="color: #fff; letter-spacing: 0.5px;">MONUMENTAL</strong></div>
         <div style="color: rgba(255,255,255,0.25);">|</div>
         <div>MATCH LENGTH: <strong style="color: #fff; letter-spacing: 0.5px;">6 MIN</strong></div>
         <div style="color: rgba(255,255,255,0.25);">|</div>
         <div>DIFFICULTY: <strong style="color: #fff; letter-spacing: 0.5px;">PROFESSIONAL</strong></div>
         <div style="color: rgba(255,255,255,0.25);">|</div>
-        <div>WEATHER: <strong style="color: #fff; letter-spacing: 0.5px;">SUNNY, 10:00 PM</strong></div>
+        <div>WEATHER: <strong style="color: #fff; letter-spacing: 0.5px;">CLEAR NIGHT, 10:00 PM</strong></div>
       </div>
 
       </div><!-- end inner card -->
@@ -876,7 +875,8 @@
 
   <!-- ══ TEAM HYPE SCREEN (pre-match reveal) ══ -->
 
-  <div id="team-hype-screen" style="display:none; position:fixed; inset:0; z-index:200; overflow:hidden; background:#020817;">
+  <div id="team-hype-screen" style="display:none; position:fixed; inset:0; z-index:200; overflow:hidden; background:rgba(2, 6, 18, 0.36); backdrop-filter: blur(5px);">
+    <button class="skip-cutscene-btn" id="btn-skip-hype">SKIP</button>
     <div class="hype-scanlines"></div>
     <div class="hype-vignette"></div>
     <div class="hype-layout">
@@ -1035,8 +1035,41 @@
     <button class="skip-cutscene-btn" id="btn-skip-walkout">SKIP</button>
   </div>
 
+  <!-- ══ BUS ARRIVAL BROADCAST CUTSCENE HUD ══ -->
+  <div id="bus-arrival-hud" style="display:none; position:fixed; inset:0; z-index:215; pointer-events:auto; background: radial-gradient(ellipse at center, transparent 48%, rgba(2,6,18,0.62) 100%);">
+    <div class="broadcast-top-pill">
+      <span class="live-dot"></span> LIVE • STADIUM NORTH PLAZA ARRIVAL
+    </div>
+    <button class="skip-cutscene-btn" id="btn-skip-arrival">SKIP</button>
+    <div class="broadcast-lower-third">
+      <div class="blt-tag">MATCHDAY ARRIVALS</div>
+      <div class="blt-teams">
+        <span id="arrival-home-name">HOME CLUB</span>
+        <span class="blt-vs">VS</span>
+        <span id="arrival-away-name">AWAY CLUB</span>
+      </div>
+      <div class="blt-sub" id="arrival-sub-text">Team coaches arriving at Football Legends Arena under floodlights...</div>
+    </div>
+  </div>
+
+  <!-- ══ HALF-TIME BROADCAST SUMMARY MODAL ══ -->
+  <div id="halftime-screen" style="display:none; position:fixed; inset:0; z-index:225; background: rgba(2, 6, 18, 0.68); backdrop-filter: blur(8px); align-items:center; justify-content:center;">
+    <div class="halftime-card">
+      <div class="halftime-badge">HALF-TIME WHISTLE</div>
+      <div class="halftime-scoreline">
+        <span id="ht-home-name">HOME</span>
+        <strong id="ht-score-val">0 - 0</strong>
+        <span id="ht-away-name">AWAY</span>
+      </div>
+      <div class="halftime-sub" id="ht-sub-text">Squads heading down the tunnel. Second half resumes shortly.</div>
+      <button class="kickoff-enter-btn" id="btn-resume-second-half" style="margin-top: 18px; padding: 12px 34px;">
+        <span class="btn-text-content">KICK OFF 2ND HALF</span>
+      </button>
+    </div>
+  </div>
+
   <!-- ══ SET PIECE MENU OVERLAY ══ -->
-  <div id="setpiece-hud" style="display:none; position:fixed; bottom: 8%; left: 50%; transform: translateX(-50%); z-index:200; background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(8px); border: 2px solid rgba(163, 230, 53, 0.4); border-radius: 12px; padding: 16px 28px; width: 340px; color: #fff; font-family: 'Orbitron', sans-serif; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6); text-align: center;">
+  <div id="setpiece-hud" style="display:none; position:fixed; bottom: 168px; left: 50%; transform: translateX(-50%); z-index:200; background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(8px); border: 2px solid rgba(163, 230, 53, 0.4); border-radius: 12px; padding: 14px 24px; width: min(340px, 90vw); color: #fff; font-family: 'Orbitron', sans-serif; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6); text-align: center;">
     <div id="setpiece-title" style="font-weight: 800; font-size: 1.1rem; color: #a3e635; margin-bottom: 8px; letter-spacing: 1px; text-transform: uppercase;">THROW-IN</div>
     <div id="setpiece-prompt" style="font-size: 0.8rem; color: rgba(255, 255, 255, 0.7); line-height: 1.4; margin-bottom: 12px;">Cycle teammates with C. Press Pass (E) to Throw.</div>
     <div id="corner-choices" style="display: none; flex-direction: column; gap: 8px;">
@@ -1065,21 +1098,14 @@
     </div>
   </div>
 
-  <!-- Sound Toggle -->
-  <button class="sound-toggle-btn" id="sound-btn">🔊 SOUND: ON</button>
-
-  <!-- 7-Stage Cinematic Boot Loader Overlay -->
+  <!-- Modern Broadcast Boot Loader Overlay over Live 3D Stadium -->
   <div id="game-loader">
     
-    <!-- Stage 1: Splash Screen (Fully Live & Animated) -->
+    <!-- Stage 1: Splash Screen (Over Live 3D Floodlit Stadium) -->
     <div class="boot-stage active" id="boot-stage-splash">
-      <div class="slideshow-container">
-        <div class="slideshow-img active" style="background-image: url('/football_menu_bg.png');"></div>
-        <div class="slideshow-img" style="background-image: url('/football_menu_bg2.png');"></div>
-        <div class="slideshow-img" style="background-image: url('/football_menu_bg3.png');"></div>
-      </div>
-      <div class="boot-splash-overlay"></div>
+      <div class="boot-splash-overlay live-3d-vignette"></div>
       <div class="splash-particles" id="splash-particles-container"></div>
+      <div class="live-feed-pill"><span class="live-dot"></span> LIVE 3D STADIUM FEED</div>
       
       <div class="boot-splash-content">
         <div class="splash-logo-crest-live">
@@ -1087,21 +1113,31 @@
           <div class="crest-ball-3d">⚽</div>
         </div>
         <h1 class="legends-title text-glow-lime">FOOTBALL <span class="accent-lime">LEGENDS</span></h1>
-        <p class="legends-tagline-live">LIVE THE GAME. BE THE LEGEND.</p>
+        <p class="legends-tagline-live">EA-GRADE WEBGL MATCHDAY ENGINE • 2026</p>
         
         <button class="kickoff-enter-btn" id="btn-splash-enter">
           <span class="btn-glow-bar"></span>
-          <span class="btn-text-content">PRESS TO KICKOFF</span>
+          <span class="btn-text-content">ENTER STADIUM</span>
         </button>
       </div>
     </div>
 
-    <!-- Stages 2, 3, 4: Main Loading Screen -->
+    <!-- Stages 2, 3, 4: Broadcast Tactical Loading Screen (Over Live 3D Flyover) -->
     <div class="boot-stage" id="boot-stage-loading">
-      <div class="boot-splash-bg dimmed" style="background-image: url('/football_splash_bg.png');"></div>
-      <div class="boot-loading-content">
-        <h1 class="legends-title text-glow" style="font-size: 3rem;">FOOTBALL <span class="accent-lime">LEGENDS</span></h1>
-        <div class="loading-label-text">loading...</div>
+      <div class="boot-splash-bg dimmed live-3d-loading-backdrop"></div>
+      <div class="boot-loading-content boot-broadcast-card">
+        <div class="tactical-pitch-svg" aria-hidden="true">
+          <div class="tp-line tp-mid"></div>
+          <div class="tp-circle"></div>
+          <div class="tp-box tp-left"></div>
+          <div class="tp-box tp-right"></div>
+          <div class="tp-dot p1"></div>
+          <div class="tp-dot p2"></div>
+          <div class="tp-dot p3"></div>
+          <div class="tp-dot p4"></div>
+        </div>
+        <h1 class="legends-title text-glow" style="font-size: 2.35rem; margin-top: 10px;">FOOTBALL <span class="accent-lime">LEGENDS</span></h1>
+        <div class="loading-label-text">INITIALIZING MATCHDAY ENGINE</div>
         
         <div class="loading-percentage" id="boot-loading-pct">0%</div>
         
@@ -1109,7 +1145,7 @@
           <div class="loading-bar-fill" id="boot-loading-fill"></div>
         </div>
         
-        <div class="loading-status-text" id="boot-loading-status">WARMING UP THE PITCH...</div>
+        <div class="loading-status-text" id="boot-loading-status">WARMING UP FLOODLIGHTS & TURF...</div>
       </div>
     </div>
 
@@ -1143,13 +1179,13 @@
       </div>
     </div>
 
-    <!-- Stage 7: Gameplay Tunnel Walkout Cutscene -->
+    <!-- Stage 7: Live 3D Stadium Fly-In Cutscene -->
     <div class="boot-stage" id="boot-stage-cutscene">
-      <div class="boot-cutscene-bg" style="background-image: url('/football_cutscene_bg.png');"></div>
+      <div class="boot-cutscene-bg live-3d-cutscene-tint"></div>
       <button class="skip-cutscene-btn" id="btn-skip-cutscene">SKIP</button>
       
       <div class="cutscene-banner-arch">
-        <div class="arch-logo">⚽ FOOTBALL <span class="accent-lime">LEGENDS</span></div>
+        <div class="arch-logo"><span class="live-dot"></span> FOOTBALL <span class="accent-lime">LEGENDS</span> ARENA</div>
       </div>
       
       <div class="cutscene-subtitles" id="cutscene-sub-text">THE STADIUM IS READY! LET THE GAME BEGIN!</div>
@@ -1157,8 +1193,8 @@
 
   </div>
 
-  <!-- Game logic script -->
-  <script type="module" src="game.js?v=5"></script>
+  <!-- Game logic script (exact specifier matching physics.js so ES module instantiates once) -->
+  <script type="module" src="game.js"></script>
   <script src="football_pvp_boot.js"></script>
   <script src="/js/ps_multiplayer.js"></script>
   <script>

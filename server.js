@@ -332,6 +332,20 @@ io.on('connection', (socket) => {
     }
   });
 
+  socket.on('gully-telemetry', (data) => {
+    const targetRoom = socket.roomCode || (data && data.roomCode);
+    if (targetRoom) {
+      socket.to(targetRoom).emit('gully-telemetry', data);
+    }
+  });
+
+  socket.on('lagori-telemetry', (data) => {
+    const targetRoom = socket.roomCode || (data && data.roomCode);
+    if (targetRoom) {
+      socket.to(targetRoom).emit('lagori-telemetry', data);
+    }
+  });
+
   socket.on('controller-input', (data) => {
     const targetRoom = socket.roomCode || (data && data.roomCode);
     if (targetRoom) {

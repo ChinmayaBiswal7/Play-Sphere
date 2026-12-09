@@ -635,6 +635,43 @@
       color: rgba(255, 255, 255, 0.45);
       letter-spacing: 0.4px;
     }
+
+    /* ── DEDICATED GULLY CRICKET & LAGORI DUALSENSE PHONE HUDS ── */
+    body.gully-mode-active, body.lagori-mode-active {
+      display: block !important; background: #070b14 !important; overflow: hidden !important; width: 100vw !important; height: 100vh !important;
+    }
+    body.gully-mode-active .gamepad-container,
+    body.lagori-mode-active .gamepad-container,
+    body.gully-mode-active #f1-wheel-container,
+    body.lagori-mode-active #f1-wheel-container { display: none !important; }
+
+    .ps-custom-deck {
+      display: none; width: 100vw; height: 100vh; padding: 10px 14px; box-sizing: border-box;
+      flex-direction: column; justify-content: space-between; font-family: 'Outfit', sans-serif; color: #f8fafc;
+      user-select: none; touch-action: none;
+    }
+    .ps-gully-bg { background: radial-gradient(circle at 50% 25%, #112a22 0%, #070b14 82%); border: 2px solid rgba(74, 222, 128, 0.3); }
+    .ps-lagori-bg { background: radial-gradient(circle at 50% 25%, #2e170b 0%, #0d0907 82%); border: 2px solid rgba(251, 146, 60, 0.35); }
+    .ps-deck-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 40px; }
+    .ps-deck-badge { font-family: 'Orbitron', sans-serif; font-size: 0.78rem; font-weight: 900; padding: 4px 10px; border-radius: 8px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); }
+    .ps-deck-live { font-family: 'Orbitron', sans-serif; font-size: 0.9rem; font-weight: 900; padding: 5px 14px; border-radius: 999px; background: rgba(15,23,42,0.85); border: 1px solid rgba(74,222,128,0.45); color: #4ade80; }
+    .ps-deck-body { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; }
+    .ps-deck-col { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; flex: 1; height: 100%; }
+    .ps-stick-pad { width: 124px; height: 124px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,0.08) 0%, rgba(15,23,42,0.9) 75%); border: 2px solid rgba(74,222,128,0.45); position: relative; display: flex; align-items: center; justify-content: center; }
+    .ps-stick-knob { width: 52px; height: 52px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #475569, #0f172a); border: 2px solid #4ade80; box-shadow: 0 4px 14px rgba(0,0,0,0.65); position: absolute; pointer-events: none; display: flex; align-items: center; justify-content: center; font-size: 1rem; }
+    .ps-foot-dpad { display: grid; grid-template-columns: repeat(3, 36px); grid-template-rows: repeat(2, 34px); gap: 4px; }
+    .ps-mini-btn { border-radius: 8px; border: 1px solid rgba(255,255,255,0.22); background: rgba(255,255,255,0.1); color: #fff; font-weight: 800; font-size: 0.85rem; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .ps-mini-btn:active { transform: scale(0.92); background: rgba(74,222,128,0.35); }
+    .ps-face-diamond { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; max-width: 245px; }
+    .ps-face-btn { height: 60px; border-radius: 14px; border: 2px solid rgba(255,255,255,0.25); font-family: 'Orbitron', sans-serif; font-weight: 900; font-size: 0.78rem; color: #fff; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; box-shadow: 0 6px 16px rgba(0,0,0,0.45); transition: transform 0.08s; }
+    .ps-face-btn:active, .ps-face-btn.active { transform: scale(0.93); filter: brightness(1.25); }
+    .ps-btn-ground { background: linear-gradient(135deg, #16a34a, #15803d); border-color: #4ade80; }
+    .ps-btn-loft   { background: linear-gradient(135deg, #d97706, #b45309); border-color: #fde047; }
+    .ps-btn-heli   { background: linear-gradient(135deg, #0284c7, #0369a1); border-color: #38bdf8; }
+    .ps-btn-def    { background: linear-gradient(135deg, #dc2626, #991b1b); border-color: #f87171; }
+    .ps-touch-aim  { width: 155px; height: 112px; border-radius: 16px; border: 2px dashed rgba(251,146,60,0.55); background: rgba(255,255,255,0.05); display: flex; align-items: center; justify-content: center; text-align: center; font-size: 0.72rem; font-weight: 800; color: #fde68a; }
+    .ps-run-wide   { width: 100%; max-width: 215px; padding: 11px; border-radius: 12px; border: 2px solid #fbbf24; background: linear-gradient(135deg, #f59e0b, #d97706); color: #fff; font-family: 'Orbitron', sans-serif; font-weight: 900; font-size: 0.85rem; cursor: pointer; }
+    .ps-run-wide:active { transform: scale(0.95); }
   </style>
 
 
@@ -870,7 +907,105 @@
     </div>
   </div>
 
+  <!-- 5. Dedicated Gully Cricket Pro DualSense Controller HUD -->
+  <div id="gully-pad-container" class="ps-custom-deck ps-gully-bg">
+    <div class="ps-deck-top">
+      <div class="ps-deck-badge" style="color:#4ade80;">🏏 GULLY CRICKET PRO</div>
+      <div class="ps-deck-live" id="gc-pad-score">MOH 0/0 • 0.0 OV</div>
+      <div style="display:flex;gap:6px;">
+        <button class="ps-mini-btn" style="padding:5px 10px;font-size:0.72rem;" id="gc-pad-pause">PAUSE</button>
+        <span class="ps-deck-badge" id="gc-pad-room">ROOM: ----</span>
+      </div>
+    </div>
+
+    <div class="ps-deck-body">
+      <!-- Left Grip: 360 Aim Wheel Stick + Crease Footwork D-Pad -->
+      <div class="ps-deck-col">
+        <div class="ps-stick-pad" id="gc-pad-stick-base">
+          <div class="ps-stick-knob" id="gc-pad-stick-knob">🎯</div>
+        </div>
+        <div style="font-size:0.7rem;font-weight:800;color:#4ade80;" id="gc-pad-aim-txt">SHOT WHEEL / PITCH TARGET</div>
+        <div class="ps-foot-dpad">
+          <div></div><button class="ps-mini-btn" id="gc-pad-up">▲</button><div></div>
+          <button class="ps-mini-btn" id="gc-pad-left">◀</button>
+          <button class="ps-mini-btn" id="gc-pad-down">▼</button>
+          <button class="ps-mini-btn" id="gc-pad-right">▶</button>
+        </div>
+      </div>
+
+      <!-- Center DualSense Info + Run / Bowling Bar -->
+      <div class="ps-deck-col">
+        <div id="gc-pad-role" style="font-family:'Orbitron',sans-serif;font-size:0.85rem;font-weight:900;color:#fde047;">ROLE: BATTING</div>
+        <div id="gc-pad-status" style="font-size:0.75rem;color:#cbd5e1;text-align:center;">Aim wheel into gap & tap Stroke!</div>
+        <div style="width:185px;height:12px;background:rgba(0,0,0,0.65);border-radius:999px;border:1px solid #4ade80;overflow:hidden;position:relative;">
+          <div style="position:absolute;left:76%;width:16%;top:0;bottom:0;background:rgba(74,222,128,0.45);"></div>
+          <div id="gc-pad-timing" style="width:8px;height:100%;background:#fde047;position:absolute;left:4%;"></div>
+        </div>
+        <button class="ps-run-wide" id="gc-pad-run">🏃 RUN SINGLE / BOWL</button>
+        <div id="gc-pad-del-row" style="display:none;flex-wrap:wrap;gap:4px;justify-content:center;max-width:210px;">
+          <button class="ps-mini-btn" style="padding:4px 7px;font-size:0.68rem;" data-del="FAST">FAST</button>
+          <button class="ps-mini-btn" style="padding:4px 7px;font-size:0.68rem;" data-del="OFF_SPIN">SPIN</button>
+          <button class="ps-mini-btn" style="padding:4px 7px;font-size:0.68rem;" data-del="YORKER">YORKER</button>
+          <button class="ps-mini-btn" style="padding:4px 7px;font-size:0.68rem;" data-del="BOUNCER">BOUNCE</button>
+        </div>
+      </div>
+
+      <!-- Right Grip: PlayStation DualSense 4 Shot Buttons -->
+      <div class="ps-deck-col">
+        <div class="ps-face-diamond">
+          <button class="ps-face-btn ps-btn-def" id="gc-pad-def"><span>○</span><span>DEFEND</span></button>
+          <button class="ps-face-btn ps-btn-loft" id="gc-pad-loft"><span>△</span><span>LOFT SIX</span></button>
+          <button class="ps-face-btn ps-btn-heli" id="gc-pad-heli"><span>□</span><span>HELI / PULL</span></button>
+          <button class="ps-face-btn ps-btn-ground" id="gc-pad-ground"><span>✕</span><span>GROUND HIT</span></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="f1-bottom-bar">LEFT: Shot Wheel + Crease Footwork &bull; CENTER: Live Timing & Run &bull; RIGHT: Shot Strokes (DualSense Haptics)</div>
+  </div>
+
+  <!-- 6. Dedicated Lagori 7 Stones Pro DualSense Controller HUD -->
+  <div id="lagori-pad-container" class="ps-custom-deck ps-lagori-bg">
+    <div class="ps-deck-top">
+      <div class="ps-deck-badge" style="color:#fb923c;">🪨 LAGORI 7 STONES FPP</div>
+      <div class="ps-deck-live" style="border-color:#fb923c;color:#fde047;" id="lg-pad-score">SEEKERS 0 - 0 DEF • 7/7</div>
+      <div style="display:flex;gap:6px;">
+        <button class="ps-mini-btn" style="padding:5px 10px;font-size:0.72rem;" id="lg-pad-cam">CAM</button>
+        <button class="ps-mini-btn" style="padding:5px 10px;font-size:0.72rem;" id="lg-pad-pause">PAUSE</button>
+        <span class="ps-deck-badge" id="lg-pad-room">ROOM: ----</span>
+      </div>
+    </div>
+
+    <div class="ps-deck-body">
+      <!-- Left Grip: Run / Walk Analog Stick + Sprint Hold -->
+      <div class="ps-deck-col">
+        <div class="ps-stick-pad" style="border-color:#fb923c;" id="lg-pad-stick-base">
+          <div class="ps-stick-knob" style="border-color:#fb923c;" id="lg-pad-stick-knob">🏃</div>
+        </div>
+        <button class="ps-run-wide" style="max-width:140px;padding:8px;font-size:0.75rem;" id="lg-pad-sprint">⚡ HOLD SPRINT</button>
+      </div>
+
+      <!-- Center: Live Objective, Call Pass & Dodge -->
+      <div class="ps-deck-col">
+        <div id="lg-pad-role" style="font-family:'Orbitron',sans-serif;font-size:0.86rem;font-weight:900;color:#fb923c;">SEEKERS • FPP STRIKE</div>
+        <div id="lg-pad-sub" style="font-size:0.75rem;color:#cbd5e1;">Throws Left: 3</div>
+        <button class="ps-face-btn ps-btn-heli" style="width:170px;height:48px;" id="lg-pad-dodge">💨 DODGE DASH / PASS (Q)</button>
+      </div>
+
+      <!-- Right Grip: FPP Crosshair Look Touchpad + Aim & Throw Triggers -->
+      <div class="ps-deck-col">
+        <div class="ps-touch-aim" id="lg-pad-look">SLIDE THUMB HERE<br/>TO AIM CROSSHAIR 🎯</div>
+        <div style="display:flex;gap:8px;width:190px;">
+          <button class="ps-face-btn ps-btn-loft" style="flex:1;height:50px;" id="lg-pad-aim">🎯 AIM</button>
+          <button class="ps-face-btn ps-btn-def" style="flex:1;height:50px;" id="lg-pad-throw">⚾ THROW</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="f1-bottom-bar">LEFT: Run & Sprint &bull; CENTER: Dodge / Pass &bull; RIGHT: FPP Crosshair Trackpad + Aim & Throw (PS Haptics)</div>
+  </div>
+
   <!-- Gamepad Client Script -->
-  <script src="/controller.js?v=139"></script>
+  <script src="/controller.js?v=140"></script>
 </body>
 </html>

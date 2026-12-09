@@ -1,55 +1,53 @@
 /**
- * BLOCK ZONE: Shrinking Storm Safe Zone System
+ * BLOCK ZONE: Shrinking Storm Safe Zone System (1200x1200 Island Scale)
  */
 const ZONE_PHASES = [
-  { radius: 220, waitTime: 45, shrinkTime: 30, dps: 2 },
-  { radius: 150, waitTime: 35, shrinkTime: 25, dps: 3 },
-  { radius: 90,  waitTime: 30, shrinkTime: 20, dps: 5 },
-  { radius: 50,  waitTime: 25, shrinkTime: 18, dps: 8 },
-  { radius: 25,  waitTime: 20, shrinkTime: 15, dps: 12 },
-  { radius: 8,   waitTime: 15, shrinkTime: 12, dps: 20 }
+  { radius: 460, waitTime: 35, shrinkTime: 28, dps: 2 },
+  { radius: 310, waitTime: 30, shrinkTime: 24, dps: 3 },
+  { radius: 190, waitTime: 25, shrinkTime: 20, dps: 5 },
+  { radius: 105, waitTime: 22, shrinkTime: 18, dps: 8 },
+  { radius: 50,  waitTime: 18, shrinkTime: 14, dps: 12 },
+  { radius: 15,  waitTime: 15, shrinkTime: 12, dps: 20 }
 ];
 
 class SafeZone {
-  constructor(scene, worldSize = 500) {
+  constructor(scene, worldSize = 1200) {
     this.scene = scene;
     this.worldSize = worldSize;
-
     this.center = new THREE.Vector3(0, 0, 0);
-    this.currentRadius = worldSize * 0.48; // starts covering entire map
+    this.currentRadius = worldSize * 0.49;
 
     this.currentPhaseIndex = 0;
     this.phaseConfig = ZONE_PHASES[0];
-
     this.nextCenter = this.getRandomSubCenter(this.center, this.currentRadius, this.phaseConfig.radius);
     this.nextRadius = this.phaseConfig.radius;
 
-    this.state = 'WAITING'; // 'WAITING' | 'SHRINKING'
+    this.state = 'WAITING';
     this.phaseTimer = this.phaseConfig.waitTime;
+    this._started = false;
 
     this.initVisuals();
   }
 
   initVisuals() {
-    // Large Glowing Blue Cylinder Energy Wall
-    const cylGeo = new THREE.CylinderGeometry(1, 1, 60, 48, 1, true);
+    const cylGeo = new THREE.CylinderGeometry(1, 1, 220, 64, 1, true);
     const cylMat = new THREE.MeshBasicMaterial({
       color: 0x00d2ff,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.18,
       side: THREE.DoubleSide,
       depthWrite: false
     });
     this.stormMesh = new THREE.Mesh(cylGeo, cylMat);
-    this.stormMesh.position.set(this.center.x, 30, this.center.z);
+    this.stormMesh.position.set(this.center.x, 95, this.center.z);
     this.stormMesh.scale.set(this.currentRadius, 1, this.currentRadius);
     this.scene.add(this.stormMesh);
   }
 
   getRandomSubCenter(currentC, currentR, nextR) {
-    const maxOffset = Math.max(0, currentR - nextR * 1.1);
+    const maxOffset = Math.max(0, currentR - nextR * 1.15);
     const angle = Math.random() * Math.PI * 2;
-    const dist = Math.random() * maxOffset * 0.75;
+    const dist = Math.random() * maxOffset * 0.72;
     return new THREE.Vector3(
       currentC.x + Math.cos(angle) * dist,
       0,
@@ -58,10 +56,8 @@ class SafeZone {
   }
 
   update(dt, entities, player) {
-    if (!this._started) return true; // not started yet, always safe
-
+    if (!this._started) return true;
     this.phaseTimer -= dt;
-    const isShrinking = this.state === 'SHRINKING';
 
     if (this.state === 'WAITING') {
       if (this.phaseTimer <= 0) {
@@ -72,14 +68,12 @@ class SafeZone {
       }
     } else if (this.state === 'SHRINKING') {
       const progress = 1 - Math.max(0, this.phaseTimer / this.phaseConfig.shrinkTime);
-
       this.currentRadius = THREE.MathUtils.lerp(this.shrinkStartRadius, this.nextRadius, progress);
       this.center.lerpVectors(this.shrinkStartCenter, this.nextCenter, progress);
 
       if (this.phaseTimer <= 0) {
         this.currentRadius = this.nextRadius;
         this.center.copy(this.nextCenter);
-
         this.currentPhaseIndex++;
         if (this.currentPhaseIndex < ZONE_PHASES.length) {
           this.phaseConfig = ZONE_PHASES[this.currentPhaseIndex];
@@ -94,15 +88,12 @@ class SafeZone {
       }
     }
 
-    // Update 3D Storm Mesh
-    this.stormMesh.position.set(this.center.x, 30, this.center.z);
+    this.stormMesh.position.set(this.center.x, 95, this.center.z);
     this.stormMesh.scale.set(this.currentRadius, 1, this.currentRadius);
-    this.stormMesh.material.opacity = 0.2 + Math.sin(performance.now() * 0.003) * 0.05;
+    this.stormMesh.material.opacity = 0.16 + Math.sin(performance.now() * 0.004) * 0.04;
 
-    // Check player inside zone
     if (player && player.mesh) {
-      const pDist = new THREE.Vector2(player.mesh.position.x, player.mesh.position.z)
-        .distanceTo(new THREE.Vector2(this.center.x, this.center.z));
+      const pDist = Math.hypot(player.mesh.position.x - this.center.x, player.mesh.position.z - this.center.z);
       return pDist <= this.currentRadius;
     }
     return true;
@@ -113,22 +104,32 @@ class SafeZone {
   reset() {
     this._started = false;
     this.center.set(0, 0, 0);
-    this.currentRadius = this.worldSize * 0.48;
+    this.currentRadius = this.worldSize * 0.49;
     this.currentPhaseIndex = 0;
     this.phaseConfig = ZONE_PHASES[0];
     this.state = 'WAITING';
     this.phaseTimer = this.phaseConfig.waitTime;
     this.nextCenter = this.getRandomSubCenter(this.center, this.currentRadius, this.phaseConfig.radius);
     this.nextRadius = this.phaseConfig.radius;
+    if (this.stormMesh) {
+      this.stormMesh.position.set(0, 95, 0);
+      this.stormMesh.scale.set(this.currentRadius, 1, this.currentRadius);
+    }
   }
 
-  getTimeToShrink() { return this.phaseTimer; }
+  getTimeToShrink() { return Math.max(0, this.phaseTimer); }
+
+  getCurrentDps() { return this.phaseConfig ? this.phaseConfig.dps : 4; }
 
   getInfo() {
     return {
       cx: this.center.x,
       cz: this.center.z,
-      radius: this.currentRadius
+      radius: this.currentRadius,
+      nextCx: this.nextCenter.x,
+      nextCz: this.nextCenter.z,
+      nextRadius: this.nextRadius,
+      state: this.state
     };
   }
 }

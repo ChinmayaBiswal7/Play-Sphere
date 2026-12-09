@@ -94,6 +94,16 @@ function initSocket() {
     updateF1WheelDisplay(data);
   });
 
+  socket.on('gully-telemetry', (data) => {
+    if (currentLayout !== 'gullycricket') updateLayout('gullycricket');
+    updateGullyDeckDisplay(data);
+  });
+
+  socket.on('lagori-telemetry', (data) => {
+    if (currentLayout !== 'lagori') updateLayout('lagori');
+    updateLagoriDeckDisplay(data);
+  });
+
   socket.on('trigger-vibration', (data) => {
     const pattern = (data && data.pattern) ? data.pattern : 50;
     triggerHaptic(pattern);
@@ -176,7 +186,11 @@ function updateLayout(layout) {
   triggerHaptic([25, 15, 25]);
 
   const isF1 = (layout === 'f1' || layout === 'racing');
+  const isGully = (layout === 'gullycricket');
+  const isLagori = (layout === 'lagori');
   updateF1LayoutUI(isF1);
+  if (typeof updateGullyLayoutUI === 'function') updateGullyLayoutUI(isGully);
+  if (typeof updateLagoriLayoutUI === 'function') updateLagoriLayoutUI(isLagori);
 
   if (!ui.roleText) return;
 
@@ -189,6 +203,12 @@ function updateLayout(layout) {
   } else if (isF1) {
     ui.roleText.innerText = 'F1 STEERING WHEEL';
     ui.roleText.style.color = '#ef4444';
+  } else if (isGully) {
+    ui.roleText.innerText = 'GULLY CRICKET PRO';
+    ui.roleText.style.color = '#4ade80';
+  } else if (isLagori) {
+    ui.roleText.innerText = 'LAGORI 7 STONES FPP';
+    ui.roleText.style.color = '#fb923c';
   } else {
     ui.roleText.innerText = 'DASHBOARD CONTROLLER';
     ui.roleText.style.color = '#60a5fa';
@@ -836,6 +856,182 @@ function updateF1WheelDisplay(data) {
   if (pitBtn && data.pitLim !== undefined) {
     pitBtn.classList.toggle('active', !!data.pitLim);
   }
+}
+
+// ── DEDICATED GULLY CRICKET & LAGORI PHONE CONTROLLERS ──────────
+const customDeckState = { gullyInit: false, lagoriInit: false };
+
+function updateGullyLayoutUI(active) {
+  const el = document.getElementById('gully-pad-container');
+  const gp = document.querySelector('.gamepad-container');
+  if (active) {
+    document.body.classList.add('gully-mode-active');
+    if (gp) gp.style.display = 'none';
+    if (el) el.style.display = 'flex';
+    const rm = document.getElementById('gc-pad-room');
+    if (rm) rm.innerText = `ROOM: ${roomCode || '----'}`;
+    initGullyDeck();
+  } else {
+    document.body.classList.remove('gully-mode-active');
+    if (el) el.style.display = 'none';
+  }
+}
+
+function updateLagoriLayoutUI(active) {
+  const el = document.getElementById('lagori-pad-container');
+  const gp = document.querySelector('.gamepad-container');
+  if (active) {
+    document.body.classList.add('lagori-mode-active');
+    if (gp) gp.style.display = 'none';
+    if (el) el.style.display = 'flex';
+    const rm = document.getElementById('lg-pad-room');
+    if (rm) rm.innerText = `ROOM: ${roomCode || '----'}`;
+    initLagoriDeck();
+  } else {
+    document.body.classList.remove('lagori-mode-active');
+    if (el) el.style.display = 'none';
+  }
+}
+
+function attachPadStick(baseId, knobId, onVector) {
+  const base = document.getElementById(baseId);
+  const knob = document.getElementById(knobId);
+  if (!base || !knob) return;
+  let dragging = false;
+  const maxR = 38;
+  const update = (clientX, clientY) => {
+    const r = base.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    let dx = clientX - cx, dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    onVector(Number((dx / maxR).toFixed(3)), Number((-dy / maxR).toFixed(3)));
+  };
+  const reset = () => {
+    dragging = false;
+    knob.style.transform = 'translate(0px, 0px)';
+    onVector(0, 0);
+  };
+  base.addEventListener('pointerdown', (e) => { dragging = true; triggerHaptic(14); update(e.clientX, e.clientY); });
+  window.addEventListener('pointermove', (e) => { if (dragging) update(e.clientX, e.clientY); });
+  window.addEventListener('pointerup', () => { if (dragging) reset(); });
+  window.addEventListener('pointercancel', () => { if (dragging) reset(); });
+}
+
+function initGullyDeck() {
+  if (customDeckState.gullyInit) return;
+  customDeckState.gullyInit = true;
+
+  attachPadStick('gc-pad-stick-base', 'gc-pad-stick-knob', (x, y) => {
+    sendInput('gully-input', { aimX: x, aimY: y });
+  });
+
+  const bindDir = (id, fx, fz) => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    btn.addEventListener('pointerdown', (e) => { e.preventDefault(); triggerHaptic(14); sendInput('gully-input', { footX: fx, footZ: fz }); });
+    btn.addEventListener('pointerup', () => sendInput('gully-input', { footX: 0, footZ: 0 }));
+    btn.addEventListener('pointercancel', () => sendInput('gully-input', { footX: 0, footZ: 0 }));
+  };
+  bindDir('gc-pad-left', 1, 0);
+  bindDir('gc-pad-right', -1, 0);
+  bindDir('gc-pad-up', 0, 1);
+  bindDir('gc-pad-down', 0, -1);
+
+  const fireShot = (cmd, vib) => {
+    triggerHaptic(vib);
+    sendInput('gully-input', { shotCmd: cmd });
+  };
+  document.getElementById('gc-pad-ground')?.addEventListener('pointerdown', (e) => { e.preventDefault(); fireShot('GROUND', [28]); });
+  document.getElementById('gc-pad-loft')?.addEventListener('pointerdown', (e) => { e.preventDefault(); fireShot('LOFT', [40, 20]); });
+  document.getElementById('gc-pad-heli')?.addEventListener('pointerdown', (e) => { e.preventDefault(); fireShot('SPECIAL', [35, 18]); });
+  document.getElementById('gc-pad-def')?.addEventListener('pointerdown', (e) => { e.preventDefault(); fireShot('DEFENSIVE', [18]); });
+  document.getElementById('gc-pad-run')?.addEventListener('pointerdown', (e) => { e.preventDefault(); triggerHaptic([24, 15]); sendInput('gully-input', { actionRunOrBowl: true }); });
+  document.getElementById('gc-pad-pause')?.addEventListener('click', () => { triggerHaptic(22); sendInput('gully-input', { pause: true }); });
+
+  document.querySelectorAll('#gc-pad-del-row [data-del]').forEach(btn => {
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      triggerHaptic(18);
+      sendInput('gully-input', { delivery: btn.dataset.del });
+    });
+  });
+}
+
+function updateGullyDeckDisplay(d) {
+  if (!d) return;
+  const sc = document.getElementById('gc-pad-score');
+  if (sc && d.runs !== undefined) sc.innerText = `${d.teamShort || 'MOH'} ${d.runs}/${d.wickets} • ${d.oversText || '0.0'}`;
+  const role = document.getElementById('gc-pad-role');
+  if (role && d.role) role.innerText = `ROLE: ${d.role}`;
+  const st = document.getElementById('gc-pad-status');
+  if (st && d.status) st.innerText = d.status;
+  const tm = document.getElementById('gc-pad-timing');
+  if (tm && d.cursorPct !== undefined) tm.style.left = `${Math.max(2, Math.min(96, d.cursorPct))}%`;
+  const delRow = document.getElementById('gc-pad-del-row');
+  if (delRow) delRow.style.display = d.role === 'BOWLING' ? 'flex' : 'none';
+}
+
+function initLagoriDeck() {
+  if (customDeckState.lagoriInit) return;
+  customDeckState.lagoriInit = true;
+
+  attachPadStick('lg-pad-stick-base', 'lg-pad-stick-knob', (x, y) => {
+    sendInput('lagori-input', { moveX: x, moveZ: y });
+  });
+
+  const lookPad = document.getElementById('lg-pad-look');
+  if (lookPad) {
+    let lx = null, ly = null;
+    lookPad.addEventListener('pointerdown', (e) => { lx = e.clientX; ly = e.clientY; triggerHaptic(10); });
+    lookPad.addEventListener('pointermove', (e) => {
+      if (lx === null) return;
+      const dx = e.clientX - lx, dy = e.clientY - ly;
+      lx = e.clientX; ly = e.clientY;
+      sendInput('lagori-input', { lookDx: dx, lookDy: dy });
+    });
+    const clr = () => { lx = null; ly = null; };
+    lookPad.addEventListener('pointerup', clr);
+    lookPad.addEventListener('pointercancel', clr);
+  }
+
+  const sprintBtn = document.getElementById('lg-pad-sprint');
+  if (sprintBtn) {
+    sprintBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); triggerHaptic(16); sendInput('lagori-input', { sprint: true }); });
+    sprintBtn.addEventListener('pointerup', () => sendInput('lagori-input', { sprint: false }));
+    sprintBtn.addEventListener('pointercancel', () => sendInput('lagori-input', { sprint: false }));
+  }
+
+  const aimBtn = document.getElementById('lg-pad-aim');
+  if (aimBtn) {
+    aimBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); triggerHaptic(22); sendInput('lagori-input', { aimHold: true }); });
+    aimBtn.addEventListener('pointerup', () => sendInput('lagori-input', { aimHold: false }));
+    aimBtn.addEventListener('pointercancel', () => sendInput('lagori-input', { aimHold: false }));
+  }
+
+  document.getElementById('lg-pad-throw')?.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    triggerHaptic([35, 18, 40]);
+    sendInput('lagori-input', { throwBall: true });
+  });
+  document.getElementById('lg-pad-dodge')?.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    triggerHaptic([26, 14]);
+    sendInput('lagori-input', { dodgeOrPass: true });
+  });
+  document.getElementById('lg-pad-cam')?.addEventListener('click', () => { triggerHaptic(18); sendInput('lagori-input', { toggleCam: true }); });
+  document.getElementById('lg-pad-pause')?.addEventListener('click', () => { triggerHaptic(22); sendInput('lagori-input', { pause: true }); });
+}
+
+function updateLagoriDeckDisplay(d) {
+  if (!d) return;
+  const sc = document.getElementById('lg-pad-score');
+  if (sc && d.scoreSeekers !== undefined) sc.innerText = `SEEK ${d.scoreSeekers} - ${d.scoreDefenders} DEF • ${d.stacked}/7`;
+  const rl = document.getElementById('lg-pad-role');
+  if (rl && d.role) rl.innerText = `${d.role} • ${d.phase || 'FPP'}`;
+  const sb = document.getElementById('lg-pad-sub');
+  if (sb && d.sub) sb.innerText = d.sub;
 }
 
 // ── STARTUP ────────────────────────────────────────────────────

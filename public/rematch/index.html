@@ -2,8 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>F1 Racing — FRIDAY ENGINE</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>PlaySphere 3D Arena</title>
     <script>
       function report(type, msg, stack) {
         try {
@@ -20,19 +20,56 @@
       window.onunhandledrejection = function(event) {
         report('unhandledrejection', event.reason ? event.reason.message : '', event.reason ? event.reason.stack : '');
       };
-      const origError = console.error;
-      console.error = function(...args) {
-        report('console.error', args.join(' '), new Error().stack);
-        origError.apply(console, args);
-      };
     </script>
     <style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
-      body { background: #000; overflow: hidden; font-family: 'Courier New', monospace; }
-      #root { width: 100vw; height: 100vh; }
+      body { background: #040914; overflow: hidden; font-family: 'Inter', 'Segoe UI', sans-serif; color: #f8fafc; }
+      #root { width: 100vw; height: 100vh; position: relative; }
     </style>
-    <script type="module" crossorigin src="./assets/index-D0ssDE5s.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-t-AUh9ah.css">
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+      (function () {
+        const params = new URLSearchParams(window.location.search);
+        const game = (params.get('game') || '').toLowerCase();
+
+        function loadScript(src, isModule, onload) {
+          const s = document.createElement('script');
+          s.src = src;
+          if (isModule) s.type = 'module';
+          if (onload) s.onload = onload;
+          document.head.appendChild(s);
+        }
+
+        if (game === 'lagori') {
+          document.title = 'Lagori 7 Stones 3D — PlaySphere';
+          const gf = document.createElement('link');
+          gf.rel = 'stylesheet';
+          gf.href = 'https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800;900&family=Inter:wght@400;600;700;800&display=swap';
+          document.head.appendChild(gf);
+
+          loadScript('https://cdn.babylonjs.com/babylon.js', false, function () {
+            loadScript('./lagori_pro.js?v=6', false);
+          });
+        } else if (game === 'gullycricket') {
+          document.title = 'Gully Cricket 3D — PlaySphere';
+          const gf = document.createElement('link');
+          gf.rel = 'stylesheet';
+          gf.href = 'https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800;900&family=Inter:wght@400;600;700;800&display=swap';
+          document.head.appendChild(gf);
+
+          loadScript('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js', false, function () {
+            loadScript('./gully/main.js?v=4', true);
+          });
+        } else {
+          // Keep original Rematch Football bundle intact
+          const css = document.createElement('link');
+          css.rel = 'stylesheet';
+          css.href = './assets/index-t-AUh9ah.css';
+          document.head.appendChild(css);
+          loadScript('./assets/index-D0ssDE5s.js', true);
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

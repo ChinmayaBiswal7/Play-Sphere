@@ -6,7 +6,7 @@
   <title>Block Zone: Battle Royale</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Orbitron:wght@400;600;700;900&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
 
   <!-- Three.js CDN -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -155,7 +155,7 @@
       </div>
       <div class="map-selector-box">
         <div class="map-label">🗺️ MAP</div>
-        <div class="map-name">🎲 RANDOM — BLOCKY ISLAND</div>
+        <div class="map-name">🏝️ ERANGEL ISLAND — 1200×1200</div>
       </div>
       <button class="drop-play-btn" id="btn-drop-in">
         ▶ &nbsp; DROP IN
@@ -242,17 +242,20 @@
         </div>
       </div>
 
-      <!-- Bottom center: Weapon -->
+      <!-- Bottom center: Weapon & Medkit -->
       <div class="hud-weapon-box">
-        <div class="hud-weapon-name" id="hud-weapon-name">FISTS</div>
-        <div class="hud-ammo" id="hud-ammo">—</div>
+        <div class="hud-weapon-name" id="hud-weapon-name">P92 Tactical</div>
+        <div class="hud-ammo" id="hud-ammo">12 / 36</div>
+        <div class="hud-medkit-line">🏥 MEDKIT [H]: <strong id="hud-medkits">2</strong> &nbsp;|&nbsp; [1-3] WEAPONS &nbsp;|&nbsp; [V] TPP/FPP</div>
       </div>
 
-      <!-- Crosshair -->
+      <!-- Crosshair & Hitmarker -->
       <div class="crosshair">+</div>
+      <div id="hud-hitmarker" class="hud-hitmarker hidden">✕</div>
 
-      <!-- Zone flash (outside zone) -->
+      <!-- Zone & Damage flash overlays -->
       <div id="zone-flash" class="zone-flash hidden"></div>
+      <div id="damage-flash" class="damage-flash hidden"></div>
 
       <!-- Loot popup -->
       <div id="loot-popup" class="loot-popup hidden"></div>
@@ -275,9 +278,10 @@
   <!-- ═══════════ DROP SCREEN (plane ride) ═══════════ -->
   <div id="drop-screen" class="screen hidden">
     <div class="drop-overlay">
-      <div class="drop-title">ON THE PLANE</div>
-      <div class="drop-sub">Press <kbd>F</kbd> or <kbd>SPACE</kbd> to jump</div>
-      <div class="drop-map-name">📍 Blocky Island</div>
+      <div class="drop-title">ABOARD C-130 TRANSPORT</div>
+      <div class="drop-sub">Press <kbd>F</kbd> or <kbd>SPACE</kbd> to sky-drop anywhere</div>
+      <div class="drop-map-name">📍 Erangel Island (1200m × 1200m)</div>
+      <button id="btn-jump-plane" class="drop-play-btn" style="margin-top:16px;pointer-events:auto;">🪂 JUMP NOW</button>
     </div>
   </div>
 
@@ -290,8 +294,8 @@
         <div class="end-stat"><span class="es-label">PLACEMENT</span><span class="es-val" id="death-place">#—</span></div>
         <div class="end-stat"><span class="es-label">KILLS</span><span class="es-val" id="death-kills">0</span></div>
       </div>
-      <button class="end-btn" onclick="location.reload()">PLAY AGAIN</button>
-      <button class="end-btn secondary" onclick="window.history.back()">MAIN MENU</button>
+      <button class="end-btn" id="btn-play-again-death">PLAY AGAIN</button>
+      <button class="end-btn secondary" id="btn-menu-death">MAIN MENU</button>
     </div>
   </div>
 
@@ -303,21 +307,23 @@
       <div class="end-stats">
         <div class="end-stat"><span class="es-label">KILLS</span><span class="es-val" id="win-kills">0</span></div>
       </div>
-      <button class="end-btn gold" onclick="location.reload()">PLAY AGAIN</button>
-      <button class="end-btn secondary" onclick="window.history.back()">MAIN MENU</button>
+      <button class="end-btn gold" id="btn-play-again-win">PLAY AGAIN</button>
+      <button class="end-btn secondary" id="btn-menu-win">MAIN MENU</button>
     </div>
   </div>
 
   <!-- ═══════════ SCRIPTS ═══════════ -->
-  <script src="js/World.js"></script>
-  <script src="js/Camera.js"></script>
-  <script src="js/Player.js"></script>
+  <script src="js/AudioManager.js"></script>
+  <script src="js/WeaponSystem.js"></script>
+  <script src="js/World.js?v=2"></script>
+  <script src="js/Camera.js?v=3"></script>
+  <script src="js/Player.js?v=2"></script>
   <script src="js/Plane.js"></script>
   <script src="js/BotAI.js"></script>
   <script src="js/SafeZone.js"></script>
-  <script src="js/LootSystem.js"></script>
+  <script src="js/LootSystem.js?v=2"></script>
   <script src="js/HUD.js"></script>
-  <script src="js/game.js"></script>
+  <script src="js/game.js?v=3"></script>
 
   <!-- Nav tab interaction -->
   <script>

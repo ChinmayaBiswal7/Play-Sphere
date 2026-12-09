@@ -1,202 +1,247 @@
 /**
- * BLOCK ZONE: HUD Manager — matches the new index.html structure
+ * BLOCK ZONE: PUBG-Grade HUD, 1200x1200 Tactical Minimap, Hitmarkers, Damage Vignette & Parachute Telemetry
  */
 class HUD {
   constructor() {
-    this._alive   = document.getElementById('hud-alive');
-    this._time    = document.getElementById('hud-match-time');
-    this._kills   = document.getElementById('hud-kills');
+    this._alive = document.getElementById('hud-alive');
+    this._time = document.getElementById('hud-match-time');
+    this._kills = document.getElementById('hud-kills');
 
-    this._hpBar    = document.getElementById('hp-bar');
-    this._hpNum    = document.getElementById('hp-num');
-    this._shldBar  = document.getElementById('shield-bar');
-    this._shldNum  = document.getElementById('shield-num');
+    this._hpBar = document.getElementById('hp-bar');
+    this._hpNum = document.getElementById('hp-num');
+    this._shldBar = document.getElementById('shield-bar');
+    this._shldNum = document.getElementById('shield-num');
 
     this._weaponName = document.getElementById('hud-weapon-name');
-    this._ammo       = document.getElementById('hud-ammo');
+    this._ammo = document.getElementById('hud-ammo');
+    this._medkitEl = document.getElementById('hud-medkits');
 
-    this._zoneWarn  = document.getElementById('hud-zone-warning');
+    this._zoneWarn = document.getElementById('hud-zone-warning');
     this._zoneTimer = document.getElementById('hud-zone-timer');
 
-    this._killfeed  = document.getElementById('hud-killfeed');
+    this._killfeed = document.getElementById('hud-killfeed');
+    this._minimap = document.getElementById('minimap-canvas');
+    this._mmCtx = this._minimap ? this._minimap.getContext('2d') : null;
 
-    this._minimap  = document.getElementById('minimap-canvas');
-    this._mmCtx    = this._minimap ? this._minimap.getContext('2d') : null;
-
-    this._zoneFlash  = document.getElementById('zone-flash');
+    this._zoneFlash = document.getElementById('zone-flash');
+    this._damageFlash = document.getElementById('damage-flash');
+    this._hitmarker = document.getElementById('hud-hitmarker');
     this._parachuteHud = document.getElementById('parachute-hud');
-    this._chuteText  = document.getElementById('chute-text');
-    this._chuteAlt   = document.getElementById('chute-alt');
-    this._lootPopup  = document.getElementById('loot-popup');
+    this._chuteText = document.getElementById('chute-text');
+    this._chuteAlt = document.getElementById('chute-alt');
+    this._lootPopup = document.getElementById('loot-popup');
   }
 
   show() {
     const el = document.getElementById('hud-overlay');
     if (el) el.classList.remove('hidden');
-    if (this._parachuteHud) this._parachuteHud.classList.add('hidden');
+    this.hideParachute();
   }
 
   reset() {
-    if (this._hpBar)   this._hpBar.style.width   = '100%';
-    if (this._shldBar) this._shldBar.style.width  = '50%';
-    if (this._hpNum)   this._hpNum.textContent    = '100';
-    if (this._shldNum) this._shldNum.textContent  = '50';
-    if (this._alive)   this._alive.textContent    = '20';
-    if (this._kills)   this._kills.textContent    = '0';
-    if (this._killfeed) this._killfeed.innerHTML  = '';
+    if (this._hpBar) this._hpBar.style.width = '100%';
+    if (this._shldBar) this._shldBar.style.width = '50%';
+    if (this._hpNum) this._hpNum.textContent = '100';
+    if (this._shldNum) this._shldNum.textContent = '50';
+    if (this._alive) this._alive.textContent = '30';
+    if (this._kills) this._kills.textContent = '0';
+    if (this._medkitEl) this._medkitEl.textContent = '2';
+    if (this._killfeed) this._killfeed.innerHTML = '';
+    this.hideParachute();
   }
 
-  /** Main update — called every frame during PLAYING */
   update(data) {
-    const { hp, maxHp, shield, maxShield, kills, alive, timeLeft, zoneTime, playerPos, safeZone } = data;
+    const { hp, maxHp, shield, maxShield, kills, alive, medkits, timeLeft, zoneTime, playerPos, playerYaw, safeZone, landmarks, plane } = data;
 
-    // HP
-    if (this._hpBar)   this._hpBar.style.width   = `${(hp / maxHp) * 100}%`;
-    if (this._hpNum)   this._hpNum.textContent    = Math.ceil(hp);
-    if (this._shldBar) this._shldBar.style.width  = `${(shield / maxShield) * 100}%`;
-    if (this._shldNum) this._shldNum.textContent  = Math.ceil(shield);
+    if (this._hpBar) this._hpBar.style.width = `${Math.max(0, (hp / maxHp) * 100)}%`;
+    if (this._hpNum) this._hpNum.textContent = Math.ceil(hp);
+    if (this._shldBar) this._shldBar.style.width = `${Math.max(0, (shield / maxShield) * 100)}%`;
+    if (this._shldNum) this._shldNum.textContent = Math.ceil(shield);
 
-    // Stats
     if (this._alive) this._alive.textContent = alive;
     if (this._kills) this._kills.textContent = kills;
+    if (this._medkitEl && medkits !== undefined) this._medkitEl.textContent = medkits;
 
-    // Time
     if (this._time) {
       const m = Math.floor(timeLeft / 60);
       const s = Math.floor(timeLeft % 60).toString().padStart(2, '0');
       this._time.textContent = `${m}:${s}`;
     }
 
-    // Zone warning
-    if (zoneTime !== undefined && zoneTime < 30) {
+    if (zoneTime !== undefined && zoneTime < 30 && safeZone && safeZone.state === 'WAITING') {
       if (this._zoneWarn) this._zoneWarn.classList.remove('hidden');
       if (this._zoneTimer) this._zoneTimer.textContent = Math.ceil(zoneTime);
     } else {
       if (this._zoneWarn) this._zoneWarn.classList.add('hidden');
     }
 
-    // Zone damage flash (outside zone)
     if (safeZone && playerPos) {
-      const dist = Math.sqrt(
-        (playerPos.x - safeZone.cx) ** 2 +
-        (playerPos.z - safeZone.cz) ** 2
-      );
+      const dist = Math.hypot(playerPos.x - safeZone.cx, playerPos.z - safeZone.cz);
       const outside = dist > safeZone.radius;
       if (this._zoneFlash) {
-        if (outside) this._zoneFlash.classList.remove('hidden');
-        else this._zoneFlash.classList.add('hidden');
+        this._zoneFlash.classList.toggle('hidden', !outside);
       }
     }
 
-    // Minimap
-    this._drawMinimap(playerPos, safeZone, alive);
+    this._drawMinimap(playerPos, playerYaw || 0, safeZone, landmarks, plane);
   }
 
-  /** Update during parachute drop */
   updateParachute(altitude, chuteDeployed) {
     if (!this._parachuteHud) return;
     this._parachuteHud.classList.remove('hidden');
-    if (this._chuteText) this._chuteText.textContent = chuteDeployed ? 'CHUTE OPEN' : 'FREE FALL';
-    if (this._chuteAlt)  this._chuteAlt.textContent  = `${Math.max(0, Math.floor(altitude))}m`;
+    if (this._chuteText) this._chuteText.textContent = chuteDeployed ? 'PARACHUTE OPEN' : 'FREE FALL';
+    if (this._chuteAlt) this._chuteAlt.textContent = `${Math.max(0, Math.floor(altitude))}m`;
   }
 
   hideParachute() {
     if (this._parachuteHud) this._parachuteHud.classList.add('hidden');
   }
 
-  _drawMinimap(playerPos, safeZone, alive) {
-    if (!this._mmCtx || !playerPos) return;
+  showHitMarker(isHeadshot = false) {
+    if (!this._hitmarker) return;
+    this._hitmarker.style.color = isHeadshot ? '#facc15' : '#ffffff';
+    this._hitmarker.classList.remove('hidden');
+    clearTimeout(this._hitTimer);
+    this._hitTimer = setTimeout(() => {
+      if (this._hitmarker) this._hitmarker.classList.add('hidden');
+    }, 140);
+  }
+
+  showDamageFlash() {
+    if (!this._damageFlash) return;
+    this._damageFlash.classList.remove('hidden');
+    clearTimeout(this._dmgTimer);
+    this._dmgTimer = setTimeout(() => {
+      if (this._damageFlash) this._damageFlash.classList.add('hidden');
+    }, 180);
+  }
+
+  _drawMinimap(playerPos, playerYaw, safeZone, landmarks, plane) {
+    if (!this._mmCtx) return;
     const ctx = this._mmCtx;
     const W = 180, H = 180;
-    const WORLD = 500;
+    const WORLD = 1200;
     const scale = W / WORLD;
+    const toMX = (wx) => (wx + WORLD / 2) * scale;
+    const toMZ = (wz) => (wz + WORLD / 2) * scale;
 
     ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#0c1f2e';
+    ctx.fillRect(0, 0, W, H);
 
-    // Background
-    ctx.fillStyle = 'rgba(10,20,40,0.9)';
+    // Island land square
+    const pad = 12;
+    ctx.fillStyle = '#24472c';
+    ctx.fillRect(pad, pad, W - pad * 2, H - pad * 2);
+
+    // Roads cross
+    ctx.strokeStyle = 'rgba(148,163,184,0.45)';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(W/2, H/2, W/2, 0, Math.PI*2);
-    ctx.fill();
+    ctx.moveTo(W / 2, pad); ctx.lineTo(W / 2, H - pad);
+    ctx.moveTo(pad, H / 2); ctx.lineTo(W - pad, H / 2);
+    ctx.stroke();
 
-    // Safe zone circle
-    if (safeZone) {
-      const cx = (safeZone.cx + WORLD/2) * scale;
-      const cz = (safeZone.cz + WORLD/2) * scale;
-      const r  = safeZone.radius * scale;
+    // Landmarks
+    if (landmarks) {
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.78)';
+      landmarks.forEach(lm => {
+        ctx.fillRect(toMX(lm.x) - 2, toMZ(lm.z) - 2, 4, 4);
+      });
+    }
+
+    // Plane flight path + plane icon
+    if (plane && plane.startPos && plane.endPos) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.arc(cx, cz, r, 0, Math.PI*2);
-      ctx.strokeStyle = 'rgba(59,130,246,0.85)';
-      ctx.lineWidth = 2;
+      ctx.moveTo(toMX(plane.startPos.x), toMZ(plane.startPos.z));
+      ctx.lineTo(toMX(plane.endPos.x), toMZ(plane.endPos.z));
       ctx.stroke();
-      ctx.fillStyle = 'rgba(59,130,246,0.06)';
+      ctx.setLineDash([]);
+
+      const pmx = toMX(plane.mesh.position.x);
+      const pmz = toMZ(plane.mesh.position.z);
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(pmx, pmz, 4, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Ground terrain tint (green patches)
-    ctx.fillStyle = 'rgba(34,197,94,0.15)';
-    ctx.beginPath();
-    ctx.arc(W/2, H/2, W/2 * 0.92, 0, Math.PI*2);
-    ctx.fill();
+    // Next White Safe Zone + Current Blue Zone
+    if (safeZone) {
+      if (safeZone.nextRadius) {
+        ctx.beginPath();
+        ctx.arc(toMX(safeZone.nextCx), toMZ(safeZone.nextCz), safeZone.nextRadius * scale, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(toMX(safeZone.cx), toMZ(safeZone.cz), safeZone.radius * scale, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
 
-    // Village marker
-    const vx = WORLD/2 * scale, vz = WORLD/2 * scale;
-    ctx.fillStyle = 'rgba(251,191,36,0.7)';
-    ctx.fillRect(vx - 3, vz - 3, 6, 6);
+    // Player Marker + Facing Chevron
+    if (playerPos) {
+      const px = toMX(playerPos.x);
+      const pz = toMZ(playerPos.z);
+      ctx.save();
+      ctx.translate(px, pz);
+      ctx.rotate(-playerYaw);
+      ctx.fillStyle = '#22c55e';
+      ctx.beginPath();
+      ctx.moveTo(0, -7);
+      ctx.lineTo(5, 5);
+      ctx.lineTo(0, 2);
+      ctx.lineTo(-5, 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
+    }
 
-    // Player dot
-    const px = (playerPos.x + WORLD/2) * scale;
-    const pz = (playerPos.z + WORLD/2) * scale;
-    ctx.beginPath();
-    ctx.arc(px, pz, 5, 0, Math.PI*2);
-    ctx.fillStyle = '#22c55e';
-    ctx.fill();
-    ctx.strokeStyle = '#fff';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    // Circular clip mask
+    // Circular mask
     ctx.save();
     ctx.globalCompositeOperation = 'destination-in';
     ctx.beginPath();
-    ctx.arc(W/2, H/2, W/2, 0, Math.PI*2);
+    ctx.arc(W / 2, H / 2, W / 2, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
 
   addKill(killerName, victimName, isPlayerKill = false) {
     if (!this._killfeed) return;
-
     const entry = document.createElement('div');
     entry.className = 'killfeed-entry';
     if (isPlayerKill) entry.style.borderColor = '#22c55e';
     entry.textContent = `${killerName} ⚔ ${victimName}`;
     this._killfeed.prepend(entry);
-
-    setTimeout(() => entry.remove(), 5000);
-
-    // Keep max 5
+    setTimeout(() => { if (entry.parentNode) entry.remove(); }, 5000);
     while (this._killfeed.children.length > 5) {
       this._killfeed.lastChild.remove();
     }
   }
 
   showLootPickup(itemName) {
-    if (!this._lootPopup) return;
+    if (!this._lootPopup || !itemName) return;
     this._lootPopup.textContent = `+ ${itemName}`;
     this._lootPopup.classList.remove('hidden');
     clearTimeout(this._lootTimer);
     this._lootTimer = setTimeout(() => {
       if (this._lootPopup) this._lootPopup.classList.add('hidden');
-    }, 2200);
+    }, 2000);
   }
 
   setWeapon(name, ammoClip, ammoReserve) {
-    if (this._weaponName) this._weaponName.textContent = name || 'FISTS';
+    if (this._weaponName) this._weaponName.textContent = name || 'P92 Tactical';
     if (this._ammo) {
-      this._ammo.textContent = ammoClip !== undefined
-        ? `${ammoClip} / ${ammoReserve}`
-        : '—';
+      this._ammo.textContent = ammoClip !== undefined ? `${ammoClip} / ${ammoReserve}` : '—';
     }
   }
 }

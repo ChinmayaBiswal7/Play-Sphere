@@ -12,7 +12,8 @@ export const SocketController = {
     btnCross: false,    // Pass
     btnCircle: false,   // Shoot
     btnSquare: false,   // Tackle
-    btnR1: false        // Sprint
+    btnR1: false,       // Sprint
+    btnL1: false        // Dribble / Switch
   },
 
   init() {
@@ -57,6 +58,7 @@ export const SocketController = {
       this.controllerInput.btnCircle = !!inputData.circle;
       this.controllerInput.btnSquare = !!inputData.square;
       this.controllerInput.btnR1 = !!inputData.r1;
+      this.controllerInput.btnL1 = !!inputData.l1;
     });
   },
 

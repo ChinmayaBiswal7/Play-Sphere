@@ -7,7 +7,7 @@ import { AudioSynth } from './audio.js';
 import { FirebaseSync } from './profile.js';
 import { SocketController } from './network.js';
 import { PlayerAgent } from './player.js';
-import { initEngine3D, updateVFXParticles, spawnConfetti } from './stadium.js';
+import { initEngine3D, updateVFXParticles, spawnConfetti, createTeamBus, createTrophyMesh, updateStadiumAtmosphere, updateStadiumScoreboard, spawnPyroBurst } from './stadium.js';
 import { updateBallPhysics, updateBallTrailRibbon, handleDribblingAndTackling, kickBall } from './physics.js';
 import { pvpSendInputsTick, pvpRenderInterpolationTick } from './pvp.js';
 
@@ -59,9 +59,30 @@ export function triggerGoalScored(scoringTeam) {
     document.getElementById('goal-scorer-sub').innerText = `${gameState.oppTeamName} SCORED!`;
   }
 
+  updateStadiumScoreboard(
+    gameState.userTeamName,
+    gameState.oppTeamName,
+    gameState.score.home,
+    gameState.score.away,
+    document.getElementById('match-timer')?.innerText || 'GOAL!'
+  );
+
+  // Trigger dramatic FIFA-style knee-slide for scorer + celebratory teammates
+  const scorer = gameState.players.find(p => p.number === gameState.shotTaker?.number && p.team === gameState.shotTaker?.team)
+    || gameState.players.find(p => p.team === scoringTeam && !p.isGoalkeeper);
+  let mateIdx = 0;
+  gameState.players.forEach(pl => {
+    if (pl === scorer) {
+      pl.triggerCelebration('slide');
+    } else if (pl.team === scoringTeam) {
+      pl.triggerCelebration(mateIdx++ % 2 === 0 ? 'arms' : 'fist');
+    }
+  });
+
   AudioSynth.playWhistle();
   AudioSynth.playCheer();
   spawnConfetti();
+  if (scorer) spawnPyroBurst(scorer.group.position.clone().setY(0.2));
   if (typeof window.triggerFootballHaptic === 'function') {
     window.triggerFootballHaptic(320, 0.95, 0.80, [110, 40, 140, 40, 180]);
   }
@@ -72,6 +93,7 @@ export function triggerGoalScored(scoringTeam) {
 
   setTimeout(() => {
     if (overlay) overlay.classList.remove('active');
+    gameState.players.forEach(p => { if (p.stopCelebration) p.stopCelebration(); });
 
     if (gameState.replayBuffer.length > 30) {
       gameState.isReplayActive = true;
@@ -225,23 +247,70 @@ function startMatchTimer() {
 
   matchInterval = setInterval(() => {
     if (!gameState.gameActive || gameState.isGoalScoringPause || gameState.isReplayActive) return;
-    
+
     const inGameSecPerRealSec = (90 * 60) / gameState.matchDuration;
     gameState.matchTimer += inGameSecPerRealSec;
 
     const currentTotalMin = Math.floor(gameState.matchTimer / 60);
     const currentTotalSec = Math.floor(gameState.matchTimer % 60);
-    
+
     const displayMin = currentTotalMin.toString().padStart(2, '0');
     const displaySec = currentTotalSec.toString().padStart(2, '0');
-    
+    const clockStr = `${displayMin}:${displaySec}`;
+
     const timeBox = document.getElementById('match-timer');
-    if (timeBox) timeBox.innerText = `${displayMin}:${displaySec}`;
+    if (timeBox) timeBox.innerText = clockStr;
+
+    updateStadiumScoreboard(
+      gameState.userTeamName,
+      gameState.oppTeamName,
+      gameState.score.home,
+      gameState.score.away,
+      clockStr
+    );
+
+    if (currentTotalMin >= 45 && !gameState.halfTimeTriggered) {
+      gameState.halfTimeTriggered = true;
+      triggerHalfTimeBreak();
+      return;
+    }
 
     if (currentTotalMin >= 90) {
       endMatch();
     }
   }, 1000);
+}
+
+function triggerHalfTimeBreak() {
+  gameState.gameActive = false;
+  AudioSynth.playWhistle();
+
+  const htScreen = document.getElementById('halftime-screen');
+  if (!htScreen) {
+    gameState.gameActive = true;
+    return;
+  }
+
+  document.getElementById('ht-home-name').innerText = gameState.userTeamName;
+  document.getElementById('ht-away-name').innerText = gameState.oppTeamName;
+  document.getElementById('ht-score-val').innerText = `${gameState.score.home} - ${gameState.score.away}`;
+  htScreen.style.display = 'flex';
+
+  let resumed = false;
+  const resumeSecondHalf = () => {
+    if (resumed) return;
+    resumed = true;
+    htScreen.style.display = 'none';
+    const periodEl = document.querySelector('.match-period');
+    if (periodEl) periodEl.innerText = '2ND HALF';
+    resetKickoffPosition(false);
+    gameState.countdownTimer = 1.2;
+    AudioSynth.playWhistle();
+  };
+
+  const btn = document.getElementById('btn-resume-second-half');
+  if (btn) btn.onclick = resumeSecondHalf;
+  setTimeout(resumeSecondHalf, 6000);
 }
 
 function endMatch() {
@@ -252,28 +321,62 @@ function endMatch() {
 
   AudioSynth.stopAll();
   AudioSynth.playWhistle();
+  setTimeout(() => AudioSynth.playWhistle(), 260);
+  AudioSynth.playCheer();
 
-  document.getElementById('game-hud').style.display = 'none';
-  document.getElementById('match-over-screen').style.display = 'flex';
-  
-  const title = document.getElementById('match-result-title');
-  if (gameState.score.home > gameState.score.away) {
-    title.innerText = `${gameState.userTeamName} WIN!`;
-  } else if (gameState.score.home < gameState.score.away) {
-    title.innerText = `${gameState.oppTeamName} WINS!`;
-  } else {
-    title.innerText = "MATCH DRAWN!";
-  }
+  const finalizeStatsScreen = () => {
+    document.getElementById('game-hud').style.display = 'none';
+    document.getElementById('match-over-screen').style.display = 'flex';
 
-  document.getElementById('final-home-score').innerText = gameState.score.home;
-  document.getElementById('final-away-score').innerText = gameState.score.away;
-  document.getElementById('stat-shots').innerText = `${gameState.score.home * 2 + 1} - ${gameState.score.away * 2 + 1}`;
-  document.getElementById('stat-tackles').innerText = "12 - 9";
+    const title = document.getElementById('match-result-title');
+    if (gameState.score.home > gameState.score.away) {
+      title.innerText = `${gameState.userTeamName} WIN!`;
+    } else if (gameState.score.home < gameState.score.away) {
+      title.innerText = `${gameState.oppTeamName} WINS!`;
+    } else {
+      title.innerText = "MATCH DRAWN!";
+    }
 
-  FirebaseSync.recordMatchStats(gameState.score.home, gameState.score.away).then(xp => {
-    document.getElementById('stat-xp').innerText = `+${xp} XP`;
-    FirebaseSync.updateProfileHUD();
+    document.getElementById('final-home-score').innerText = gameState.score.home;
+    document.getElementById('final-away-score').innerText = gameState.score.away;
+    const st = gameState.stats || { redShots: 0, blueShots: 0, redTackles: 0, blueTackles: 0 };
+    document.getElementById('stat-shots').innerText = `${st.redShots} - ${st.blueShots}`;
+    document.getElementById('stat-tackles').innerText = `${st.redTackles} - ${st.blueTackles}`;
+
+    FirebaseSync.recordMatchStats(gameState.score.home, gameState.score.away).then(xp => {
+      document.getElementById('stat-xp').innerText = `+${xp} XP`;
+      FirebaseSync.updateProfileHUD();
+    });
+  };
+
+  // Run brief Full-Time Trophy & Victory Celebration on the 3D pitch first
+  const trophy = createTrophyMesh();
+  trophy.position.set(0, 0, 0);
+  gameState.scene.add(trophy);
+  spawnConfetti();
+  spawnPyroBurst(new THREE.Vector3(-4, 0.2, 0));
+  spawnPyroBurst(new THREE.Vector3(4, 0.2, 0));
+
+  const winningTeam = gameState.score.home >= gameState.score.away ? TEAMS.RED : TEAMS.BLUE;
+  gameState.players.forEach((p, idx) => {
+    if (p.team === winningTeam && p.triggerCelebration) {
+      p.triggerCelebration(idx % 2 === 0 ? 'arms' : 'fist');
+    }
   });
+
+  gameState.cinematic = {
+    active: true,
+    type: 'trophy',
+    timer: 0,
+    entities: [],
+    extraMeshes: [trophy],
+    skipFn: () => {
+      if (trophy && gameState.scene) gameState.scene.remove(trophy);
+      gameState.players.forEach(p => { if (p.stopCelebration) p.stopCelebration(); });
+      gameState.cinematic = null;
+      finalizeStatsScreen();
+    }
+  };
 }
 
 function hideGameplayOverlays() {
@@ -289,12 +392,24 @@ function hideGameplayOverlays() {
 
 function resetEntireMatch(userKicksOff = true) {
   hideGameplayOverlays();
+  const htScreen = document.getElementById('halftime-screen');
+  if (htScreen) htScreen.style.display = 'none';
+  const periodEl = document.querySelector('.match-period');
+  if (periodEl) periodEl.innerText = '1ST HALF';
+  gameState.halfTimeTriggered = false;
+  gameState.stats = { redPossessTime: 0, bluePossessTime: 0, redShots: 0, blueShots: 0, redTackles: 0, blueTackles: 0 };
   gameState.score.home = 0;
   gameState.score.away = 0;
   gameState.matchTimer = 0;
   document.getElementById('score-home').innerText = "0";
   document.getElementById('score-away').innerText = "0";
   document.getElementById('match-timer').innerText = "00:00";
+  const pSplit = document.getElementById('possession-split');
+  if (pSplit) pSplit.innerText = "50% / 50%";
+  const sSplit = document.getElementById('shots-split');
+  if (sSplit) sSplit.innerText = "0 / 0";
+
+  updateStadiumScoreboard(gameState.userTeamName, gameState.oppTeamName, 0, 0, '00:00');
   
   document.getElementById('hud-home-name').innerText = gameState.userTeamName;
   document.getElementById('hud-away-name').innerText = gameState.oppTeamName;
@@ -472,35 +587,30 @@ window.updateReplayLoop = function(dt) {
 }
 
 function updateCelebrationLoop(dt) {
-  if (window.spectatorMesh) {
-    const time = gameState.clock.getElapsedTime() * 12;
-    const posAttr = window.spectatorMesh.geometry.attributes.position;
-    for (let i = 0; i < posAttr.count; i++) {
-      const origY = window.spectatorsOriginalY[i];
-      posAttr.setY(i, origY + Math.abs(Math.sin(time + i)) * 1.6);
-    }
-    posAttr.needsUpdate = true;
-  }
-
   gameState.players.forEach(pl => {
-    pl.animTime += dt * 6;
     if (pl.team === gameState.scoringTeamId) {
-      pl.leftArm.rotation.z = Math.PI - 0.3;
-      pl.rightArm.rotation.z = -Math.PI + 0.3;
-      pl.leftArm.rotation.x = Math.sin(pl.animTime) * 0.4;
-      pl.rightArm.rotation.x = Math.cos(pl.animTime) * 0.4;
-      pl.group.position.y = Math.abs(Math.sin(pl.animTime)) * 1.0; 
+      pl.update(dt, false);
     }
   });
 
-  const scorer = gameState.players.find(p => p.number === gameState.shotTaker?.number && p.team === gameState.shotTaker?.team) || gameState.userControlledPlayer;
-  const targetCamPos = new THREE.Vector3(
-    scorer.group.position.x + Math.sin(gameState.clock.getElapsedTime()) * 11,
-    7,
-    scorer.group.position.z + Math.cos(gameState.clock.getElapsedTime()) * 11
-  );
-  gameState.camera.position.lerp(targetCamPos, 0.05);
-  gameState.camera.lookAt(scorer.group.position);
+  const scorer = gameState.players.find(p => p.number === gameState.shotTaker?.number && p.team === gameState.shotTaker?.team)
+    || gameState.players.find(p => p.team === gameState.scoringTeamId && !p.isGoalkeeper)
+    || gameState.userControlledPlayer;
+
+  if (scorer) {
+    // Transition scorer from knee slide to raised-arm fist pump after 1.5s
+    if (scorer.celebrateMode === 'slide' && scorer.celebrateTimer > 1.5) {
+      scorer.triggerCelebration('fist');
+    }
+    const elapsed = gameState.clock.getElapsedTime();
+    const targetCamPos = new THREE.Vector3(
+      scorer.group.position.x + Math.sin(elapsed * 0.9) * 8.5,
+      3.8,
+      scorer.group.position.z + Math.cos(elapsed * 0.9) * 8.5
+    );
+    gameState.camera.position.lerp(targetCamPos, 0.08);
+    gameState.camera.lookAt(scorer.group.position.x, 1.3, scorer.group.position.z);
+  }
 
   gameState.renderer.render(gameState.scene, gameState.camera);
 }
@@ -575,8 +685,12 @@ function triggerTeammatePass() {
   if (!gameState.ballDribbler || gameState.ballDribbler.team !== TEAMS.RED) return;
 
   let aimDir = new THREE.Vector3();
-  if (gameState.touchState.jsActive && gameState.touchState.joystickDir) {
+  if (SocketController.phoneConnected && (Math.abs(SocketController.controllerInput.joystickX) > 0.08 || Math.abs(SocketController.controllerInput.joystickY) > 0.08)) {
+    aimDir.set(SocketController.controllerInput.joystickX, 0, SocketController.controllerInput.joystickY);
+  } else if (gameState.touchState.jsActive && gameState.touchState.joystickDir) {
     aimDir.set(gameState.touchState.joystickDir.x, 0, gameState.touchState.joystickDir.y);
+  } else if (typeof gamepadState !== 'undefined' && gamepadState.active && (Math.abs(gamepadState.joystickX) > 0.08 || Math.abs(gamepadState.joystickY) > 0.08)) {
+    aimDir.set(gamepadState.joystickX, 0, gamepadState.joystickY);
   } else {
     if (gameState.keys.w || gameState.keys.arrowUp) aimDir.z = -1;
     if (gameState.keys.s || gameState.keys.arrowDown) aimDir.z = 1;
@@ -588,50 +702,63 @@ function triggerTeammatePass() {
     aimDir.copy(gameState.userControlledPlayer.facingDir);
   }
 
-  let targetTeammate = null;
-  let maxScore = -Infinity;
-  
-  gameState.players.forEach(p => {
-    if (p.team === TEAMS.RED && p !== gameState.ballDribbler && !p.isGoalkeeper && !p.isStumbling) {
-      const toPlayer = p.group.position.clone().sub(gameState.ballDribbler.group.position);
-      const dist = toPlayer.length();
-      toPlayer.normalize();
-      const dot = toPlayer.dot(aimDir);
-
-      if (dot > 0.35 && dist < 42.0) {
-        const score = dot * 1.8 - (dist / 38.0);
-        if (score > maxScore) {
-          maxScore = score;
-          targetTeammate = p;
+  const findBestInCone = (minDot, maxDist) => {
+    let best = null;
+    let maxScore = -Infinity;
+    gameState.players.forEach(p => {
+      if (p.team === TEAMS.RED && p !== gameState.ballDribbler && !p.isGoalkeeper && !p.isStumbling && !p.isFallen) {
+        const toPlayer = p.group.position.clone().sub(gameState.ballDribbler.group.position).setY(0);
+        const dist = toPlayer.length();
+        if (dist < 0.1) return;
+        toPlayer.normalize();
+        const dot = toPlayer.dot(aimDir);
+        if (dot > minDot && dist < maxDist) {
+          const score = dot * 1.8 - (dist / 38.0);
+          if (score > maxScore) { maxScore = score; best = p; }
         }
       }
-    }
-  });
+    });
+    return best;
+  };
+
+  const targetTeammate = findBestInCone(0.32, 44.0) || findBestInCone(-0.35, 48.0);
+
+  gameState.ballDribbler.kickCooldown = 0.75;
+  gameState.ballDribbler.stamina = Math.max(0, gameState.ballDribbler.stamina - 3.5);
 
   if (targetTeammate) {
-    const dir = targetTeammate.group.position.clone().sub(gameState.ballMesh.position).normalize();
-    dir.y = 0.05; // slight loft
-    gameState.ballDribbler.kickCooldown = 1.0;
-    gameState.ballDribbler.stamina = Math.max(0, gameState.ballDribbler.stamina - 4.0);
-    
-    // Track pass target to auto-switch control on receiver contact
+    const dist = targetTeammate.group.position.distanceTo(gameState.ballMesh.position);
+    const leadPos = targetTeammate.group.position.clone().addScaledVector(targetTeammate.velocity || new THREE.Vector3(), 0.22);
+    const dir = leadPos.sub(gameState.ballMesh.position).normalize();
+    dir.y = dist > 24.0 ? 0.18 : 0.05;
     gameState.passTarget = targetTeammate;
-
-    // Passes are direct and spin-free for 100% accuracy
-    kickBall(dir, 15.0, null); 
-
-    // Instantly switch to receiver
+    const passForce = Math.min(22.0, 12.5 + dist * 0.26);
+    kickBall(dir.normalize(), passForce, null);
     gameState.userControlledPlayer = targetTeammate;
+  } else {
+    // Manual ground pass along aimDir if no receiver matches
+    const manualDir = aimDir.clone();
+    manualDir.y = 0.05;
+    gameState.passTarget = null;
+    kickBall(manualDir.normalize(), 15.0, null);
   }
 }
 
 function checkActiveChargingLoop(dt) {
+  if (gameState.setPiece && gameState.setPiece.active) {
+    isChargingKick = false;
+    kickPower = 0;
+    const wrapper = document.getElementById('power-wrapper');
+    if (wrapper) wrapper.style.opacity = 0;
+    return;
+  }
+
   const isPressingShoot = gameState.keys.space || SocketController.controllerInput.btnCircle || gameState.touchState.btnShoot || (typeof gamepadState !== 'undefined' && gamepadState.btnCircle);
 
   if (isPressingShoot && gameState.ballDribbler && gameState.ballDribbler.team === TEAMS.RED) {
     isChargingKick = true;
-    kickPower = Math.min(100, kickPower + 140 * dt); 
-    
+    kickPower = Math.min(100, kickPower + 145 * dt);
+
     const wrapper = document.getElementById('power-wrapper');
     const fill = document.getElementById('power-fill');
     if (wrapper) wrapper.style.opacity = 1;
@@ -643,27 +770,31 @@ function checkActiveChargingLoop(dt) {
       if (wrapper) wrapper.style.opacity = 0;
 
       if (gameState.ballDribbler && gameState.ballDribbler.team === TEAMS.RED) {
-        // Aim shot at opponent's goal mouth (x = PITCH_LENGTH / 2)
         const goalTarget = new THREE.Vector3(PITCH_LENGTH / 2, 0.0, 0.0);
-        
-        // Deflect shot to corners based on aim direction
-        if (gameState.keys.w || gameState.keys.arrowUp) { goalTarget.z = -GOAL_WIDTH / 2 + 1.2; }
-        else if (gameState.keys.s || gameState.keys.arrowDown) { goalTarget.z = GOAL_WIDTH / 2 - 1.2; }
-        
+
+        // Aim shot top/bottom corners using keyboard or joystick vertical axis
+        let aimZInput = 0;
+        if (gameState.keys.w || gameState.keys.arrowUp) aimZInput = -1;
+        else if (gameState.keys.s || gameState.keys.arrowDown) aimZInput = 1;
+        else if (SocketController.phoneConnected && Math.abs(SocketController.controllerInput.joystickY) > 0.2) aimZInput = SocketController.controllerInput.joystickY;
+        else if (gameState.touchState.jsActive && gameState.touchState.joystickDir) aimZInput = gameState.touchState.joystickDir.y;
+        else if (typeof gamepadState !== 'undefined' && gamepadState.active && Math.abs(gamepadState.joystickY) > 0.2) aimZInput = gamepadState.joystickY;
+
+        goalTarget.z = THREE.MathUtils.clamp(aimZInput * (GOAL_WIDTH / 2 - 1.1), -GOAL_WIDTH / 2 + 1.1, GOAL_WIDTH / 2 - 1.1);
+
         const forceVec = goalTarget.sub(gameState.ballMesh.position).normalize();
-        forceVec.y = 0.22 + (kickPower / 100) * 0.16; // shot height based on power
+        forceVec.y = 0.16 + (kickPower / 100) * 0.20;
         forceVec.normalize();
-        
-        gameState.ballDribbler.kickCooldown = 1.0;
-        gameState.ballDribbler.stamina = Math.max(0, gameState.ballDribbler.stamina - 8.0);
+
+        gameState.ballDribbler.kickCooldown = 0.9;
+        gameState.ballDribbler.stamina = Math.max(0, gameState.ballDribbler.stamina - 7.5);
         gameState.shotTaker = gameState.ballDribbler;
-        
-        const finalForce = 14 + (kickPower / 100) * 22;
-        
-        // Add curve spin to shot!
-        const spinVal = (Math.random() - 0.5) * 8.0;
-        const spinVec = new THREE.Vector3(0, spinVal, 0);
-        
+        if (!gameState.stats) gameState.stats = { redPossessTime: 0, bluePossessTime: 0, redShots: 0, blueShots: 0, redTackles: 0, blueTackles: 0 };
+        gameState.stats.redShots++;
+
+        const finalForce = 15 + (kickPower / 100) * 21;
+        const spinVec = new THREE.Vector3(0, -aimZInput * 5.0 + (Math.random() - 0.5) * 4.0, 0);
+
         kickBall(forceVec, finalForce, spinVec);
       }
       kickPower = 0;
@@ -799,6 +930,12 @@ function handleKeyboardActionTriggers(e) {
     return;
   }
 
+  if (e.code === 'Space' && gameState.cinematic && gameState.cinematic.active && typeof gameState.cinematic.skipFn === 'function') {
+    e.preventDefault();
+    gameState.cinematic.skipFn();
+    return;
+  }
+
   if (!gameState.gameActive) return;
 
   // --- SET-PIECE KEY INPUTS ---
@@ -814,8 +951,9 @@ function handleKeyboardActionTriggers(e) {
       return;
     }
     
-    // Execute set-piece using KeyE / Enter
-    if (e.code === 'KeyE' || e.code === 'Enter') {
+    // Execute set-piece using KeyE / Enter / Space
+    if (e.code === 'KeyE' || e.code === 'Enter' || e.code === 'Space') {
+      e.preventDefault();
       if (sp.type === 'penalty') {
         executePenaltyKick(sp.aimX, sp.aimY, TEAMS.RED);
         return;
@@ -880,25 +1018,36 @@ function handleKeyboardActionTriggers(e) {
     if (gameState.ballDribbler && gameState.ballDribbler.team === TEAMS.RED) {
       triggerTeammatePass();
     } else {
-      // Find nearest teammate to ball
-      let bestPl = null, minDist = Infinity;
-      gameState.players.forEach(pl => {
-        if (pl.team === TEAMS.RED && !pl.isGoalkeeper && pl !== gameState.userControlledPlayer && !pl.isStumbling) {
-          const d = pl.group.position.distanceTo(gameState.ballMesh.position);
-          if (d < minDist) { minDist = d; bestPl = pl; }
-        }
-      });
-      if (bestPl) {
-        gameState.userControlledPlayer = bestPl;
-        AudioSynth.playClick();
-      }
+      switchToNearestRedPlayer();
     }
   }
 
+  // KeyC: Instant defender switch when NOT in possession (holds Close Dribble when holding ball)
+  if (e.code === 'KeyC' && (!gameState.ballDribbler || gameState.ballDribbler.team !== TEAMS.RED)) {
+    switchToNearestRedPlayer();
+  }
+
   if (e.code === 'KeyQ') {
-    if (gameState.userControlledPlayer && !gameState.userControlledPlayer.isTackling && gameState.userControlledPlayer.tackleCooldown <= 0) {
-      gameState.userControlledPlayer.triggerTackle();
+    const pl = gameState.userControlledPlayer;
+    if (pl && !pl.isTackling && !pl.isFallen && pl.tackleCooldown <= 0) {
+      const toBall = gameState.ballMesh ? gameState.ballMesh.position.clone().sub(pl.group.position).setY(0) : null;
+      const lungeDir = (toBall && toBall.length() < 4.5 && toBall.lengthSq() > 0.01) ? toBall.normalize() : pl.facingDir;
+      pl.triggerTackle(lungeDir);
     }
+  }
+}
+
+function switchToNearestRedPlayer() {
+  let bestPl = null, minDist = Infinity;
+  gameState.players.forEach(pl => {
+    if (pl.team === TEAMS.RED && !pl.isGoalkeeper && pl !== gameState.userControlledPlayer && !pl.isStumbling && !pl.isFallen) {
+      const d = pl.group.position.distanceTo(gameState.ballMesh.position);
+      if (d < minDist) { minDist = d; bestPl = pl; }
+    }
+  });
+  if (bestPl) {
+    gameState.userControlledPlayer = bestPl;
+    AudioSynth.playClick();
   }
 }
 
@@ -1011,6 +1160,17 @@ function updateStaminaHUD() {
       fill.style.backgroundColor = '#ef4444';
     }
   }
+
+  // Update real-time Possession % & Shots HUD
+  const st = gameState.stats;
+  if (st) {
+    const totalPoss = st.redPossessTime + st.bluePossessTime;
+    const redPct = totalPoss > 0.5 ? Math.round((st.redPossessTime / totalPoss) * 100) : 50;
+    const possEl = document.getElementById('possession-split');
+    if (possEl) possEl.innerText = `${redPct}% / ${100 - redPct}%`;
+    const shotsEl = document.getElementById('shots-split');
+    if (shotsEl) shotsEl.innerText = `${st.redShots} / ${st.blueShots}`;
+  }
 }
 
 function animate() {
@@ -1025,6 +1185,9 @@ function animate() {
   }
 
   const dt = Math.min(gameState.clock.getDelta(), 0.1);
+  const elapsed = gameState.clock.getElapsedTime();
+  const crowdIntensity = (gameState.isGoalScoringPause || (gameState.cinematic && gameState.cinematic.active)) ? 2.2 : 1.0;
+  updateStadiumAtmosphere(elapsed, dt, crowdIntensity);
 
   if (gameState.isPvPMode) {
     pvpSendInputsTick();
@@ -1041,6 +1204,16 @@ function animate() {
     if (typeof window.updateReplayLoop === 'function') {
       window.updateReplayLoop(dt);
     }
+  } else if (!gameState.gameActive && !gameState.isGoalScoringPause && gameState.countdownTimer <= 0) {
+    // Live 3D EA-style Stadium Drone Flyover Camera behind Splash / Loading / Main Menu!
+    if (gameState.camera && gameState.scene) {
+      const a = elapsed * 0.16;
+      const camX = Math.sin(a) * 58;
+      const camZ = Math.cos(a) * 44 + 6;
+      const camY = 18 + Math.sin(elapsed * 0.25) * 4.5;
+      gameState.camera.position.set(camX, camY, camZ);
+      gameState.camera.lookAt(0, 2.5, 0);
+    }
   } else {
     if (gameState.countdownTimer > 0) {
       gameState.countdownTimer -= dt;
@@ -1055,27 +1228,30 @@ function animate() {
       recordFrameState();
 
       if (gameState.userControlledPlayer) {
-        if (gameState.userControlledPlayer.isFallen) {
+        if (gameState.userControlledPlayer.isFallen || gameState.userControlledPlayer.isTackling) {
           gameState.userControlledPlayer.velocity.set(0, 0, 0);
         } else {
           if (gameState.setPiece && gameState.setPiece.active) {
             const sp = gameState.setPiece;
+            const joyX = SocketController.phoneConnected ? SocketController.controllerInput.joystickX : (typeof gamepadState !== 'undefined' && gamepadState.active ? gamepadState.joystickX : (gameState.touchState.jsActive && gameState.touchState.joystickDir ? gameState.touchState.joystickDir.x : 0));
+            const joyY = SocketController.phoneConnected ? SocketController.controllerInput.joystickY : (typeof gamepadState !== 'undefined' && gamepadState.active ? gamepadState.joystickY : (gameState.touchState.jsActive && gameState.touchState.joystickDir ? gameState.touchState.joystickDir.y : 0));
+
             if (sp.team === TEAMS.RED && sp.type === 'penalty') {
               // Left/Right moves aim Z
-              if (gameState.keys.a || gameState.keys.arrowLeft) {
+              if (gameState.keys.a || gameState.keys.arrowLeft || joyX < -0.25) {
                 sp.aimX = Math.max(-GOAL_WIDTH / 2 + 0.3, sp.aimX - 2.5 * dt);
               }
-              if (gameState.keys.d || gameState.keys.arrowRight) {
+              if (gameState.keys.d || gameState.keys.arrowRight || joyX > 0.25) {
                 sp.aimX = Math.min(GOAL_WIDTH / 2 - 0.3, sp.aimX + 2.5 * dt);
               }
               // Up/Down moves aim Y
-              if (gameState.keys.w || gameState.keys.arrowUp) {
+              if (gameState.keys.w || gameState.keys.arrowUp || joyY < -0.25) {
                 sp.aimY = Math.min(GOAL_HEIGHT - 0.2, sp.aimY + 1.8 * dt);
               }
-              if (gameState.keys.s || gameState.keys.arrowDown) {
+              if (gameState.keys.s || gameState.keys.arrowDown || joyY > 0.25) {
                 sp.aimY = Math.max(0.12, sp.aimY - 1.8 * dt);
               }
-              
+
               if (window.penaltyTargetMesh) {
                 const goalX = (sp.spot.x > 0) ? PITCH_LENGTH / 2 : -PITCH_LENGTH / 2;
                 window.penaltyTargetMesh.position.set(goalX, sp.aimY, sp.aimX);
@@ -1083,11 +1259,11 @@ function animate() {
               }
             } else if (sp.team === TEAMS.RED && sp.mode === 'direct') {
               // Aiming controls for direct kick/cross
-              if (gameState.keys.a || gameState.keys.arrowLeft) {
-                sp.aimAngle += 1.35 * dt;
+              if (gameState.keys.a || gameState.keys.arrowLeft || joyX < -0.25) {
+                sp.aimAngle += 1.45 * dt;
               }
-              if (gameState.keys.d || gameState.keys.arrowRight) {
-                sp.aimAngle -= 1.35 * dt;
+              if (gameState.keys.d || gameState.keys.arrowRight || joyX > 0.25) {
+                sp.aimAngle -= 1.45 * dt;
               }
             }
           } else {
@@ -1155,10 +1331,13 @@ function animate() {
             gameState.userControlledPlayer.group.position.x = THREE.MathUtils.clamp(gameState.userControlledPlayer.group.position.x, -PITCH_LENGTH / 2 - 2.0, PITCH_LENGTH / 2 + 2.0);
             gameState.userControlledPlayer.group.position.z = THREE.MathUtils.clamp(gameState.userControlledPlayer.group.position.z, -PITCH_WIDTH / 2 - 2.0, PITCH_WIDTH / 2 + 2.0);
 
-            // Slide Tackle strictly on Q / Square / Touch Tackle (never hijack Shift Sprint!)
-            const isPressingTackle = gameState.keys.q || SocketController.controllerInput.btnSquare || gameState.touchState.btnTackle || (typeof gamepadState !== 'undefined' && gamepadState.btnSquare);
-            if (isPressingTackle && !gameState.userControlledPlayer.isTackling && gameState.userControlledPlayer.tackleCooldown <= 0) {
-              gameState.userControlledPlayer.triggerTackle();
+            // Slide Tackle via Phone/Gamepad/Touch button
+            const isPressingTackle = SocketController.controllerInput.btnSquare || gameState.touchState.btnTackle || (typeof gamepadState !== 'undefined' && gamepadState.btnSquare);
+            const uPl = gameState.userControlledPlayer;
+            if (isPressingTackle && uPl && !uPl.isTackling && !uPl.isFallen && uPl.tackleCooldown <= 0) {
+              const toBall = gameState.ballMesh ? gameState.ballMesh.position.clone().sub(uPl.group.position).setY(0) : null;
+              const lungeDir = (toBall && toBall.length() < 4.5 && toBall.lengthSq() > 0.01) ? toBall.normalize() : uPl.facingDir;
+              uPl.triggerTackle(lungeDir);
             }
           }
         }
@@ -1187,8 +1366,9 @@ function animate() {
 
 let gameInitialized = false;
 function initGame() {
-  if (gameInitialized) return;
+  if (gameInitialized || window.__footballGameInitialized) return;
   gameInitialized = true;
+  window.__footballGameInitialized = true;
   gameState.clock = new THREE.Clock();
   gameState.ballVelocity = new THREE.Vector3();
   gameState.touchState.joystickDir = new THREE.Vector2();
@@ -1266,16 +1446,17 @@ function initGame() {
     const loading = document.getElementById('boot-stage-loading');
     const cutscene = document.getElementById('boot-stage-cutscene');
     const loader = document.getElementById('game-loader');
+    if (!splash || !loading || !cutscene || !loader) return;
 
-    // Live drifting splash particles
+    // Subtle floating floodlight dust motes
     const pContainer = document.getElementById('splash-particles-container');
     if (pContainer) {
       pContainer.innerHTML = "";
-      for (let i = 0; i < 35; i++) {
+      for (let i = 0; i < 28; i++) {
         const p = document.createElement('div');
         p.className = 'splash-particle';
         p.style.left = Math.random() * 100 + '%';
-        const size = Math.random() * 6 + 3;
+        const size = Math.random() * 5 + 2;
         p.style.width = size + 'px';
         p.style.height = size + 'px';
         p.style.animationDelay = Math.random() * 6 + 's';
@@ -1284,25 +1465,20 @@ function initGame() {
       }
     }
 
-    // Background Ken Burns slideshow
-    const splashImgs = splash.querySelectorAll('.slideshow-img');
-    let currentSplashIdx = 0;
-    const splashSlideInterval = setInterval(() => {
-      if (!splash.classList.contains('active')) { clearInterval(splashSlideInterval); return; }
-      splashImgs[currentSplashIdx].classList.remove('active');
-      currentSplashIdx = (currentSplashIdx + 1) % splashImgs.length;
-      splashImgs[currentSplashIdx].classList.add('active');
-    }, 4500);
-
+    let bootClosed = false;
     const closeBootScreen = () => {
+      if (bootClosed) return;
+      bootClosed = true;
+      const mainMenu = document.getElementById('main-menu-screen');
+      if (mainMenu) mainMenu.classList.remove('boot-hidden');
       loader.style.opacity = 0;
       AudioSynth.playKick();
       AudioSynth.startCrowdAmbient();
-      setTimeout(() => { loader.remove(); }, 600);
+      setTimeout(() => { loader.remove(); }, 550);
     };
 
-    // Kickoff button
     const enterBtn = document.getElementById('btn-splash-enter');
+    if (!enterBtn) return;
     enterBtn.onclick = (e) => {
       e.stopPropagation();
       enterFullscreen();
@@ -1312,43 +1488,45 @@ function initGame() {
       splash.classList.remove('active');
       loading.classList.add('active');
 
-      // Fast loading bar then straight to cutscene
       let progress = 0;
       const interval = setInterval(() => {
-        progress += Math.floor(Math.random() * 7) + 3;
+        progress += Math.floor(Math.random() * 9) + 5;
         if (progress >= 100) {
           progress = 100;
           clearInterval(interval);
           document.getElementById('boot-loading-pct').innerText = "100%";
           document.getElementById('boot-loading-fill').style.width = "100%";
-          document.getElementById('boot-loading-status').innerText = "READY!";
+          document.getElementById('boot-loading-status').innerText = "BROADCAST ENGINE READY";
 
           setTimeout(() => {
-            // Go straight to cutscene (no publisher / anticheat pages)
             loading.classList.remove('active');
             cutscene.classList.add('active');
             AudioSynth.playCheer();
 
             const subTextEl = document.getElementById('cutscene-sub-text');
-            const text = "THE STADIUM IS READY! LET THE GAME BEGIN!";
+            const text = "WELCOME TO FOOTBALL LEGENDS ARENA — MATCHDAY AWAITS!";
             subTextEl.innerText = "";
             let charIdx = 0;
             const typeInterval = setInterval(() => {
+              if (!subTextEl || charIdx >= text.length) {
+                clearInterval(typeInterval);
+                return;
+              }
               subTextEl.innerText += text[charIdx++];
-              if (charIdx >= text.length) clearInterval(typeInterval);
-            }, 45);
+            }, 35);
 
-            document.getElementById('btn-skip-cutscene').onclick = closeBootScreen;
-            setTimeout(closeBootScreen, 4000); // auto-close after 4s
-          }, 400);
+            const skipBtn = document.getElementById('btn-skip-cutscene');
+            if (skipBtn) skipBtn.onclick = closeBootScreen;
+            setTimeout(closeBootScreen, 2600);
+          }, 280);
         } else {
           document.getElementById('boot-loading-pct').innerText = progress + "%";
           document.getElementById('boot-loading-fill').style.width = progress + "%";
-          if (progress < 45) document.getElementById('boot-loading-status').innerText = "WARMING UP THE PITCH...";
-          else if (progress < 85) document.getElementById('boot-loading-status').innerText = "LOADING PLAYERS & STADIUM...";
-          else document.getElementById('boot-loading-status').innerText = "FINALIZING...";
+          if (progress < 35) document.getElementById('boot-loading-status').innerText = "WARMING UP FLOODLIGHTS & TURF...";
+          else if (progress < 75) document.getElementById('boot-loading-status').innerText = "CALIBRATING PHYSICS & SQUAD RIGS...";
+          else document.getElementById('boot-loading-status').innerText = "SYNCING STADIUM CROWD & AUDIO...";
         }
-      }, 55);
+      }, 45);
     };
   };
 
@@ -1363,6 +1541,8 @@ function initGame() {
   const oppCountrySelect = document.getElementById('opp-country-select');
 
   if (userCountrySelect && oppCountrySelect) {
+    userCountrySelect.innerHTML = '';
+    oppCountrySelect.innerHTML = '';
     COUNTRIES.forEach(c => {
       const optUser = document.createElement('option');
       optUser.value = c.name;
@@ -2088,6 +2268,12 @@ function initGame() {
       });
       gameState.cinematic.entities = [];
     }
+    if (gameState.cinematic && gameState.cinematic.extraMeshes) {
+      gameState.cinematic.extraMeshes.forEach(m => {
+        gameState.scene.remove(m);
+      });
+      gameState.cinematic.extraMeshes = [];
+    }
     if (gameState.cinematic && gameState.cinematic.coinMesh) {
       gameState.scene.remove(gameState.cinematic.coinMesh);
       gameState.cinematic.coinMesh = null;
@@ -2168,23 +2354,81 @@ function initGame() {
     }
 
     // Start 3D camera stadium sweep background
-    gameState.cinematic = { active: true, type: 'hype', timer: 0, entities: [] };
+    let hypeClosed = false;
+    const closeHype = () => {
+      if (hypeClosed) return;
+      hypeClosed = true;
+      screen.style.opacity = '0';
+      screen.style.transition = 'opacity 0.35s ease';
+      setTimeout(() => {
+        screen.style.display = 'none';
+        screen.style.opacity = '';
+        screen.style.transition = '';
+        onDone();
+      }, 360);
+    };
+
+    gameState.cinematic = { active: true, type: 'hype', timer: 0, entities: [], skipFn: closeHype };
+    const skipHypeBtn = document.getElementById('btn-skip-hype');
+    if (skipHypeBtn) skipHypeBtn.onclick = closeHype;
 
     setTimeout(() => {
       const bar = document.getElementById('hype-progress-line');
       if (bar) bar.style.width = '100%';
     }, 50);
 
-    setTimeout(() => {
-      screen.style.opacity = '0';
-      screen.style.transition = 'opacity 0.4s ease';
-      setTimeout(() => {
-        screen.style.display = 'none';
-        screen.style.opacity = '';
-        screen.style.transition = '';
-        onDone();
-      }, 420);
-    }, 3200);
+    setTimeout(closeHype, 3100);
+  };
+
+  // ── 3D TEAM BUS ARRIVAL SEQUENCE (OUTSIDE FLOODLIT NORTH PLAZA) ──
+  const startBusArrivalSequence = (onDone) => {
+    cleanupCinematicEntities();
+    gameState.players.forEach(p => gameState.scene.remove(p.group));
+    gameState.players.length = 0;
+
+    const hCountry = gameState.homeTeam.country;
+    const hClub = CLUBS_DATABASE[hCountry]?.[gameState.homeTeam.clubIndex] || { name: 'HOME CLUB', colorHex: '#dc2626' };
+    const aCountry = gameState.awayTeam.country;
+    const aClub = CLUBS_DATABASE[aCountry]?.[gameState.awayTeam.clubIndex] || { name: 'AWAY CLUB', colorHex: '#2563eb' };
+
+    const homeBus = createTeamBus(hClub.colorHex || '#dc2626', hClub.name || 'HOME');
+    const awayBus = createTeamBus(aClub.colorHex || '#2563eb', aClub.name || 'AWAY');
+    homeBus.position.set(-48, 0, -89);
+    awayBus.position.set(-66, 0, -93);
+    gameState.scene.add(homeBus, awayBus);
+
+    const hud = document.getElementById('bus-arrival-hud');
+    if (hud) {
+      hud.style.display = 'block';
+      document.getElementById('arrival-home-name').innerText = (hClub.name || 'HOME').toUpperCase();
+      document.getElementById('arrival-away-name').innerText = (aClub.name || 'AWAY').toUpperCase();
+    }
+
+    updateStadiumScoreboard(hClub.name, aClub.name, 0, 0, 'ARRIVAL');
+    AudioSynth.startCrowdAmbient && AudioSynth.startCrowdAmbient();
+
+    let arrivalClosed = false;
+    const finishArrival = () => {
+      if (arrivalClosed) return;
+      arrivalClosed = true;
+      if (hud) hud.style.display = 'none';
+      cleanupCinematicEntities();
+      onDone();
+    };
+
+    gameState.cinematic = {
+      active: true,
+      type: 'busArrival',
+      timer: 0,
+      entities: [],
+      extraMeshes: [homeBus, awayBus],
+      homeBus,
+      awayBus,
+      skipFn: finishArrival
+    };
+
+    const skipBtn = document.getElementById('btn-skip-arrival');
+    if (skipBtn) skipBtn.onclick = finishArrival;
   };
 
   // ── 3D COIN TOSS INITIALIZER ──
@@ -2270,51 +2514,61 @@ function initGame() {
     document.getElementById('btn-toss-tails').onclick = () => handleFlip('tails');
   };
 
-  // ── 3D WALKOUT INITIALIZER ──
-  const startWalkoutSequence = (userKicksOff) => {
+  // ── 3D TUNNEL WALKOUT INITIALIZER ──
+  const startWalkoutSequence = (onDone) => {
     cleanupCinematicEntities();
-    if (gameState.ballMesh) gameState.ballMesh.visible = true; // Show gameplay ball for the match
+    if (gameState.ballMesh) gameState.ballMesh.visible = true;
 
-    // Spawn 22 players side by side at sideline
-    const entities = [];
+    // Referee leads both squads out of North Tunnel Arch (z = -48 -> center circle)
+    const ref = new PlayerAgent('referee', 0, new THREE.Vector3(0, 0, -45.5));
+    const entities = [ref];
     for (let i = 0; i < 11; i++) {
-      const plHome = new PlayerAgent(TEAMS.RED, i + 2, new THREE.Vector3(-45.0 - i * 2.0, 0, -1.5));
-      const plAway = new PlayerAgent(TEAMS.BLUE, i + 2, new THREE.Vector3(-45.0 - i * 2.0, 0, 1.5));
+      const plHome = new PlayerAgent(TEAMS.RED, i + 1, new THREE.Vector3(-1.45, 0, -48.0 - i * 2.1), i === 0);
+      const plAway = new PlayerAgent(TEAMS.BLUE, i + 1, new THREE.Vector3(1.45, 0, -48.0 - i * 2.1), i === 0);
       entities.push(plHome, plAway);
     }
+
+    const screen = document.getElementById('walkout-screen');
+    screen.style.display = 'block';
+    document.getElementById('walkout-players-row').style.display = 'none';
+    document.getElementById('walkout-home-team').innerText = gameState.userTeamName || 'HOME';
+    document.getElementById('walkout-away-team').innerText = gameState.oppTeamName || 'AWAY';
+
+    AudioSynth.playCheer && AudioSynth.playCheer();
+
+    let ended = false;
+    const endCinematic = () => {
+      if (ended) return;
+      ended = true;
+      cleanupCinematicEntities();
+      gameState.cinematic = null;
+      screen.style.display = 'none';
+      if (typeof onDone === 'function') onDone();
+    };
 
     gameState.cinematic = {
       active: true,
       type: 'walkout',
       timer: 0,
       entities: entities,
-      userKicksOff: userKicksOff
-    };
-
-    const screen = document.getElementById('walkout-screen');
-    screen.style.display = 'block';
-    document.getElementById('walkout-players-row').style.display = 'none'; // hide 2D
-
-    document.getElementById('walkout-home-team').innerText = gameState.userTeamName || 'HOME';
-    document.getElementById('walkout-away-team').innerText = gameState.oppTeamName || 'AWAY';
-
-    AudioSynth.playCheer && AudioSynth.playCheer();
-
-    const endCinematic = () => {
-      cleanupCinematicEntities();
-      gameState.cinematic = null;
-      screen.style.display = 'none';
-      document.getElementById('toss-screen').style.display = 'none';
-
-      document.getElementById('game-hud').style.display = 'flex';
-      if (AudioSynth.ctx && AudioSynth.ctx.state === 'suspended') AudioSynth.ctx.resume();
-      AudioSynth.playWhistle();
-      AudioSynth.startCrowdAmbient();
-      resetEntireMatch(userKicksOff);
+      pyroTriggered: false,
+      skipFn: endCinematic
     };
 
     document.getElementById('btn-skip-walkout').onclick = endCinematic;
-    gameState.cinematic.skipFn = endCinematic;
+  };
+
+  const finishMatchdayKickoff = (userKicksOff) => {
+    cleanupCinematicEntities();
+    gameState.cinematic = null;
+    document.getElementById('toss-screen').style.display = 'none';
+    document.getElementById('walkout-screen').style.display = 'none';
+    document.getElementById('bus-arrival-hud').style.display = 'none';
+    document.getElementById('game-hud').style.display = 'flex';
+    if (AudioSynth.ctx && AudioSynth.ctx.state === 'suspended') AudioSynth.ctx.resume();
+    AudioSynth.playWhistle();
+    AudioSynth.startCrowdAmbient();
+    resetEntireMatch(userKicksOff);
   };
 
   // ── CINEMATIC TICK LOOP ──
@@ -2404,15 +2658,15 @@ function initGame() {
               decBox.style.flexDirection = 'column';
               decBox.style.alignItems = 'center';
 
-              document.getElementById('btn-toss-kickoff').onclick = () => startWalkoutSequence(true);
-              document.getElementById('btn-toss-defend').onclick = () => startWalkoutSequence(false);
+              document.getElementById('btn-toss-kickoff').onclick = () => finishMatchdayKickoff(true);
+              document.getElementById('btn-toss-defend').onclick = () => finishMatchdayKickoff(false);
             } else {
               const aiKickoff = Math.random() < 0.5;
               label.innerHTML = `<span style="color:#f87171;font-weight:800">OPPONENT WINS!</span><br>
                 <span style="color:rgba(255,255,255,0.5);font-size:0.85rem">They chose to ${aiKickoff ? 'KICK OFF' : 'DEFEND'}</span>`;
               document.getElementById('toss-opponent-decision').style.display = 'block';
 
-              document.getElementById('btn-toss-continue').onclick = () => startWalkoutSequence(!aiKickoff);
+              document.getElementById('btn-toss-continue').onclick = () => finishMatchdayKickoff(!aiKickoff);
             }
           }, 800);
         }
@@ -2425,31 +2679,76 @@ function initGame() {
         gameState.camera.lookAt(cPos);
       }
     }
+    else if (cin.type === 'busArrival') {
+      // Both coaches drive smoothly along exterior arrival road up to stadium VIP portico (x = -4 / -20)
+      const speed = Math.max(0, Math.min(11.5, (5.0 - cin.timer) * 3.8));
+      const moveX = (cin.homeBus.position.x < -3.0) ? speed * dt : 0;
+      cin.homeBus.position.x = Math.min(-3.0, cin.homeBus.position.x + moveX);
+      cin.awayBus.position.x = Math.min(-21.0, cin.awayBus.position.x + moveX * 0.95);
+
+      if (moveX > 0.005) {
+        [cin.homeBus, cin.awayBus].forEach(b => {
+          if (b.userData && b.userData.wheels) {
+            b.userData.wheels.forEach(w => { w.rotation.z -= moveX * 1.4; });
+          }
+        });
+      }
+
+      // Dramatic exterior telephoto tracking angle looking toward illuminated stadium facade
+      const targetLook = new THREE.Vector3(cin.homeBus.position.x + 2, 2.4, -89);
+      gameState.camera.position.set(cin.homeBus.position.x + 18, 5.2, -104);
+      gameState.camera.lookAt(targetLook);
+
+      if (cin.timer > 4.6 && cin.skipFn) cin.skipFn();
+    }
     else if (cin.type === 'walkout') {
-      // 3D Staggered walkout down the pitch
-      const leadX = -48.0 + cin.timer * 6.5;
+      // Referee & 22 players emerge from North Touchline Illuminated Tunnel Arch (z = -48 -> z = -2)
+      const leadZ = -48.0 + cin.timer * 7.2;
 
-      let idx = 0;
-      cin.entities.forEach(pl => {
-        const isHome = pl.team === TEAMS.RED;
-        const rowZ = isHome ? -1.6 : 1.6;
-        const staggeredX = leadX - Math.floor(idx / 2) * 2.5;
+      cin.entities.forEach((pl, idx) => {
+        if (pl.team === 'referee') {
+          pl.group.position.set(0, 0, Math.min(-4, leadZ + 2.2));
+        } else {
+          const pairIdx = Math.floor((idx - 1) / 2);
+          const isHome = pl.team === TEAMS.RED;
+          const colX = isHome ? -1.45 : 1.45;
+          const zPos = Math.min(-6.5 - pairIdx * 0.1, leadZ - pairIdx * 2.1);
+          pl.group.position.set(colX, 0, zPos);
+        }
 
-        pl.group.position.set(staggeredX, 0, rowZ);
-        pl.velocity.set(6.5, 0, 0);
-        pl.facingDir.set(1, 0, 0);
-        pl.group.rotation.y = Math.PI / 2;
-
-        idx++;
+        if (leadZ < -4.0) {
+          pl.velocity.set(0, 0, 5.2);
+          pl.facingDir.set(0, 0, 1);
+          pl.group.rotation.y = 0;
+        } else {
+          pl.velocity.set(0, 0, 0);
+          pl.triggerCelebration && !pl.celebrateMode && pl.triggerCelebration('handshake');
+        }
       });
 
-      // Dolly camera tracking walkout from side
-      gameState.camera.position.set(leadX + 6.0, 3.0, -9.5);
-      gameState.camera.lookAt(leadX - 3.5, 1.2, 0);
-
-      if (cin.timer > 6.0) {
-        if (cin.skipFn) cin.skipFn();
+      // Pyro spark fountains as lead reaches pitch edge (-37)
+      if (!cin.pyroTriggered && leadZ >= -37.5) {
+        cin.pyroTriggered = true;
+        spawnPyroBurst(new THREE.Vector3(-4.2, 0.2, -37.5));
+        spawnPyroBurst(new THREE.Vector3(4.2, 0.2, -37.5));
+        AudioSynth.playCheer && AudioSynth.playCheer();
       }
+
+      // Hero front-quarter Steadicam camera backing ahead of the walkout columns
+      const camZ = Math.min(8.5, leadZ + 11.5);
+      gameState.camera.position.set(Math.sin(cin.timer * 0.4) * 5.0, 2.8, camZ);
+      gameState.camera.lookAt(0, 1.35, Math.min(-8, leadZ - 3.0));
+
+      if (cin.timer > 5.8 && cin.skipFn) {
+        cin.skipFn();
+      }
+    }
+    else if (cin.type === 'trophy') {
+      const a = cin.timer * 0.65;
+      gameState.players.forEach(pl => pl.update(dt, false));
+      gameState.camera.position.set(Math.sin(a) * 14, 4.8, Math.cos(a) * 14);
+      gameState.camera.lookAt(0, 1.5, 0);
+      if (cin.timer > 3.6 && cin.skipFn) cin.skipFn();
     }
     else if (cin.type === 'foul') {
       const offender = cin.offender;
@@ -2493,7 +2792,7 @@ function initGame() {
     }
   };
 
-  // ── LAUNCH MATCH TRIGGER ──
+  // ── LAUNCH MATCH TRIGGER (REAL MATCHDAY FLOW: BUS ARRIVAL -> WALKOUT -> HYPE -> TOSS -> KICKOFF) ──
   const launchMatchWithToss = () => {
     enterFullscreen();
 
@@ -2511,9 +2810,11 @@ function initGame() {
       if (el) el.style.display = 'none';
     });
 
-    showTeamHype(() => {
-      startTossSequence((userKicksOff) => {
-        // Kickoff starting handler
+    startBusArrivalSequence(() => {
+      startWalkoutSequence(() => {
+        showTeamHype(() => {
+          startTossSequence(finishMatchdayKickoff);
+        });
       });
     });
   };
@@ -2986,6 +3287,10 @@ window.startRefereeFoulCutscene = function(offender, victim) {
       if (showRed) {
         offender.isRedCarded = true;
       }
+      const refInst = gameState.players.find(p => p.team === 'referee');
+      if (refInst && typeof refInst.setCardType === 'function') {
+        refInst.setCardType(showRed ? 'red' : 'yellow');
+      }
     }
   }, 1400);
 
@@ -3012,10 +3317,11 @@ window.startRefereeFoulCutscene = function(offender, victim) {
         }
       }
 
-      // Restore referee arm rotation
+      // Restore referee arm rotation & hide 3D card
       const refInstance = gameState.players.find(p => p.team === 'referee');
       if (refInstance) {
         refInstance.rightArm.rotation.set(0.08, 0, 0);
+        if (typeof refInstance.setCardType === 'function') refInstance.setCardType(null);
       }
 
       // If offender got red carded, eject them from the field!
@@ -3532,9 +3838,10 @@ function getNavigableElements() {
     return [enterBtn];
   }
 
-  // Dashboard (Main Menu)
+  // Dashboard (Main Menu - strictly only when main-menu-screen itself is visible)
+  const mainMenu = document.getElementById('main-menu-screen');
   const dash = document.getElementById('menu-dashboard-view');
-  if (dash && dash.style.display !== 'none') {
+  if (mainMenu && mainMenu.style.display !== 'none' && !mainMenu.classList.contains('boot-hidden') && dash && dash.style.display !== 'none') {
     return [
       'btn-quick-kickoff', 'btn-tab-career', 'btn-tab-tournament',
       'btn-tab-multiplayer', 'btn-tab-practice', 'btn-nav-home',
@@ -3591,8 +3898,18 @@ window.updateMenuHighlight = function() {
   }
 };
 
+function isGameplayBlockingMenuNav() {
+  if (document.getElementById('game-loader')) return true;
+  if (gameState.gameActive || gameState.countdownTimer > 0 || gameState.isGoalScoringPause || gameState.isReplayActive) {
+    const pause = document.getElementById('pause-screen');
+    const isPauseVisible = pause && pause.style.display === 'flex';
+    return !isPauseVisible;
+  }
+  return false;
+}
+
 function pollGamepadMenuNav() {
-  if (gameState.gameActive) return;
+  if (isGameplayBlockingMenuNav()) return;
 
   const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
   let gp = null;
@@ -3653,7 +3970,7 @@ function pollGamepadMenuNav() {
 }
 
 function handleMenuKeyboardNav(e) {
-  if (gameState.gameActive) return;
+  if (isGameplayBlockingMenuNav()) return;
 
   const list = getNavigableElements();
   if (list.length === 0) return;
@@ -3693,7 +4010,7 @@ function updateGameplayControllerTriggers() {
     const sp = gameState.setPiece;
 
     const isSwapPressed = SocketController.controllerInput.btnSquare || gamepadState.btnSquare || SocketController.controllerInput.btnCircle || gamepadState.btnCircle;
-    const isExecutePressed = SocketController.controllerInput.btnCross || gamepadState.btnCross;
+    const isExecutePressed = SocketController.controllerInput.btnCross || gamepadState.btnCross || SocketController.controllerInput.btnCircle || gamepadState.btnCircle;
 
     if (isSwapPressed && !prevBtnSwap) {
       if (sp.mode === 'player' && sp.targets.length > 0) {
