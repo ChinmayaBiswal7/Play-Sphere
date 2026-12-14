@@ -41,27 +41,27 @@ export class HumanCricketer {
     const soleMat  = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85 });
     const hairMat  = new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.85 });
 
-    // Pelvis / Hips (pivots center of body at ~0.88m)
+    // Pelvis / Hips (natural human proportion: legs ~48% of height, torso+head ~52%)
     this.hips = new THREE.Group();
-    this.hips.position.y = 0.88 * scale;
+    this.hips.position.y = 0.78 * scale;
     this.root.add(this.hips);
 
-    const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.15 * scale, 0.14 * scale, 0.18 * scale, 14), pantMat);
+    const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.145 * scale, 0.138 * scale, 0.14 * scale, 14), pantMat);
     pelvis.castShadow = true;
     this.hips.add(pelvis);
 
-    // Tapered Anatomical Torso (Spine Pivot -> Chest -> Collared T-shirt + Shoulders)
+    // Tapered Anatomical Torso (Spine Pivot -> Waist -> Chest -> Collared T-shirt)
     this.spine = new THREE.Group();
-    this.spine.position.y = 0.08 * scale;
+    this.spine.position.y = 0.06 * scale;
     this.hips.add(this.spine);
 
-    const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.165 * scale, 0.145 * scale, 0.24 * scale, 16), shirtMat);
-    waist.position.y = 0.12 * scale;
+    const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.165 * scale, 0.148 * scale, 0.28 * scale, 16), shirtMat);
+    waist.position.y = 0.14 * scale;
     waist.castShadow = true;
     this.spine.add(waist);
 
-    const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.195 * scale, 0.165 * scale, 0.26 * scale, 16), shirtMat);
-    chest.position.y = 0.36 * scale;
+    const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.195 * scale, 0.165 * scale, 0.30 * scale, 16), shirtMat);
+    chest.position.y = 0.42 * scale;
     chest.scale.set(1.08, 1.0, 0.76);
     chest.castShadow = true;
     this.spine.add(chest);
@@ -69,12 +69,12 @@ export class HumanCricketer {
     // Rounded shoulders cap + collar
     const collar = new THREE.Mesh(new THREE.TorusGeometry(0.085 * scale, 0.02 * scale, 8, 16), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }));
     collar.rotation.x = Math.PI / 2;
-    collar.position.y = 0.49 * scale;
+    collar.position.y = 0.57 * scale;
     this.spine.add(collar);
 
     // Neck + Sculpted Oval Head + Facial Features + Hair / Cricket Cap
     this.headGroup = new THREE.Group();
-    this.headGroup.position.y = 0.52 * scale;
+    this.headGroup.position.y = 0.59 * scale;
     this.spine.add(this.headGroup);
 
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.052 * scale, 0.060 * scale, 0.11 * scale, 12), skinMat);
@@ -120,7 +120,7 @@ export class HumanCricketer {
     // Arms helper (Shoulder ball -> Sleeve -> Upper Arm -> Elbow -> Forearm -> Hand)
     const buildArm = (side) => {
       const armPivot = new THREE.Group();
-      armPivot.position.set(side * 0.22 * scale, 0.44 * scale, 0);
+      armPivot.position.set(side * 0.22 * scale, 0.51 * scale, 0);
       this.spine.add(armPivot);
 
       const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.068 * scale, 12, 10), shirtMat);
@@ -170,54 +170,54 @@ export class HumanCricketer {
       const willowMat = new THREE.MeshStandardMaterial({ color: 0xe6c38a, roughness: 0.55 });
       const stickerMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.45 });
 
-      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.020 * scale, 0.022 * scale, 0.28 * scale, 10), gripMat);
-      handle.position.y = -0.10 * scale;
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.020 * scale, 0.022 * scale, 0.24 * scale, 10), gripMat);
+      handle.position.y = -0.08 * scale;
       this.batGroup.add(handle);
 
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.11 * scale, 0.56 * scale, 0.038 * scale), willowMat);
-      blade.position.y = -0.50 * scale;
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.105 * scale, 0.46 * scale, 0.036 * scale), willowMat);
+      blade.position.y = -0.41 * scale;
       blade.castShadow = true;
       this.batGroup.add(blade);
 
       // Tapered spine back ridge on willow bat + decal stripe
-      const spineRidge = new THREE.Mesh(new THREE.ConeGeometry(0.042 * scale, 0.52 * scale, 4), willowMat);
+      const spineRidge = new THREE.Mesh(new THREE.ConeGeometry(0.038 * scale, 0.42 * scale, 4), willowMat);
       spineRidge.rotation.y = Math.PI * 0.25;
-      spineRidge.position.set(0, -0.49 * scale, -0.022 * scale);
+      spineRidge.position.set(0, -0.40 * scale, -0.020 * scale);
       this.batGroup.add(spineRidge);
 
-      const decal = new THREE.Mesh(new THREE.BoxGeometry(0.075 * scale, 0.24 * scale, 0.041 * scale), stickerMat);
-      decal.position.set(0, -0.46 * scale, 0);
+      const decal = new THREE.Mesh(new THREE.BoxGeometry(0.072 * scale, 0.20 * scale, 0.039 * scale), stickerMat);
+      decal.position.set(0, -0.38 * scale, 0);
       this.batGroup.add(decal);
     }
 
     // Legs helper (Hip -> Thigh -> Knee -> Shin/Sock -> Detailed Sneaker)
     const buildLeg = (side) => {
       const hipPivot = new THREE.Group();
-      hipPivot.position.set(side * 0.095 * scale, -0.05 * scale, 0);
+      hipPivot.position.set(side * 0.095 * scale, -0.04 * scale, 0);
       this.hips.add(hipPivot);
 
-      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.078 * scale, 0.062 * scale, 0.40 * scale, 14), pantMat);
-      thigh.position.y = -0.20 * scale;
+      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.076 * scale, 0.060 * scale, 0.35 * scale, 14), pantMat);
+      thigh.position.y = -0.175 * scale;
       thigh.castShadow = true;
       hipPivot.add(thigh);
 
       const knee = new THREE.Group();
-      knee.position.y = -0.40 * scale;
+      knee.position.y = -0.35 * scale;
       hipPivot.add(knee);
 
       const lowerMat = shorts ? skinMat : pantMat;
-      const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.060 * scale, 0.046 * scale, 0.38 * scale, 14), lowerMat);
-      shin.position.y = -0.19 * scale;
+      const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.058 * scale, 0.044 * scale, 0.34 * scale, 14), lowerMat);
+      shin.position.y = -0.17 * scale;
       shin.castShadow = true;
       knee.add(shin);
 
-      const sneaker = new THREE.Mesh(new THREE.BoxGeometry(0.092 * scale, 0.075 * scale, 0.22 * scale), shoeMat);
-      sneaker.position.set(0, -0.40 * scale, 0.045 * scale);
+      const sneaker = new THREE.Mesh(new THREE.BoxGeometry(0.092 * scale, 0.070 * scale, 0.22 * scale), shoeMat);
+      sneaker.position.set(0, -0.355 * scale, 0.045 * scale);
       sneaker.castShadow = true;
       knee.add(sneaker);
 
       const sole = new THREE.Mesh(new THREE.BoxGeometry(0.096 * scale, 0.024 * scale, 0.23 * scale), soleMat);
-      sole.position.set(0, -0.432 * scale, 0.045 * scale);
+      sole.position.set(0, -0.382 * scale, 0.045 * scale);
       knee.add(sole);
 
       return { hipPivot, knee };
@@ -244,19 +244,19 @@ export class HumanCricketer {
     let lArmRx = 0, lArmRz = 0.14, lElbRx = -0.35;
     let rArmRx = 0, rArmRz = -0.14, rElbRx = -0.35;
     let lHipRx = 0, lKneeRx = 0.06, rHipRx = 0, rKneeRx = 0.06;
-    let batRx = -0.3, batRy = 0, batRz = 0;
-    let hipY = 0.88 * this.scale;
+    let batRx = 0.45, batRy = 0, batRz = 0.12;
+    let hipY = 0.78 * this.scale;
 
     const p = this.pose;
     const t = this.poseTime;
 
     if (p === 'BATTING_STANCE') {
-      spRx = 0.22; spRy = -0.65;
-      lHipRx = -0.16; lKneeRx = 0.30; rHipRx = 0.14; rKneeRx = 0.22;
-      rArmRx = -0.55; rArmRz = -0.25; rElbRx = -0.95;
-      lArmRx = -0.75; lArmRz = 0.35;  lElbRx = -0.85;
-      batRx = -0.35 + Math.sin(this.animCycle * 1.4) * 0.04;
-      batRz = 0.22;
+      spRx = 0.14; spRy = -0.62;
+      lHipRx = -0.12; lKneeRx = 0.22; rHipRx = 0.12; rKneeRx = 0.18;
+      rArmRx = -0.58; rArmRz = -0.22; rElbRx = -1.05;
+      lArmRx = -0.78; lArmRz = 0.32;  lElbRx = -0.95;
+      batRx = 0.62 + Math.sin(this.animCycle * 1.4) * 0.04;
+      batRz = 0.16;
     } else if (p === 'BOWL_RUNUP' || p === 'SPRINT_RUN') {
       const s = Math.sin(this.animCycle);
       spRx = 0.18;
@@ -316,7 +316,7 @@ export class HumanCricketer {
       rArmRx = -2.1 + th * 2.5; rElbRx = -0.2;
     } else if (p === 'CELEBRATE') {
       const bounce = Math.abs(Math.sin(this.animCycle * 2.2)) * 0.18;
-      hipY = (0.88 + bounce) * this.scale;
+      hipY = (0.78 + bounce) * this.scale;
       rArmRx = -2.55; rArmRz = -0.32; lArmRx = -2.55; lArmRz = 0.32;
     } else if (p === 'DISAPPOINTED') {
       spRx = 0.42;
