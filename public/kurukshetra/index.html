@@ -490,6 +490,8 @@
   <div class="modal-backdrop" id="modal-pause">
     <div class="modal-card" style="text-align:center;">
       <div class="stroke" style="font-size:24px;color:#fde047;">PAUSED</div>
+      <div class="mini-stat"><span>🎵 Music Vol</span><input id="mp-music-vol" type="range" min="0" max="100" value="25" style="width:130px;"></div>
+      <div class="mini-stat"><span>🔊 SFX Vol</span><input id="mp-sfx-vol" type="range" min="0" max="100" value="80" style="width:130px;"></div>
       <button class="btn-3d btn-green" id="mp-resume" style="padding:11px;font-size:15px;">RESUME</button>
       <button class="btn-3d btn-blue" id="mp-mute" style="padding:10px;font-size:14px;">🔊 SOUND: ON</button>
       <button class="btn-3d btn-red" id="mp-exit" style="padding:11px;font-size:14px;">EXIT (COUNTS AS LOSS)</button>
@@ -515,7 +517,9 @@
         <div class="stroke" style="font-size:20px;color:#fde047;">SETTINGS</div>
         <button class="icon-btn" id="ms-close">✕</button>
       </div>
-      <div class="mini-stat"><span>Sound Effects</span><button class="btn-3d btn-blue" id="ms-mute" style="padding:4px 12px;font-size:12px;">ON</button></div>
+      <div class="mini-stat"><span>Mute All</span><button class="btn-3d btn-blue" id="ms-mute" style="padding:4px 12px;font-size:12px;">ON</button></div>
+      <div class="mini-stat"><span>🎵 Music Volume</span><input id="ms-music-vol" type="range" min="0" max="100" value="25" style="width:130px;"></div>
+      <div class="mini-stat"><span>🔊 SFX Volume</span><input id="ms-sfx-vol" type="range" min="0" max="100" value="80" style="width:130px;"></div>
       <div class="mini-stat"><span>Battle Speed</span><button class="btn-3d btn-blue" id="ms-speed" style="padding:4px 12px;font-size:12px;">NORMAL</button></div>
       <button class="btn-3d btn-gold" id="ms-tutorial" style="padding:10px;font-size:13px;">REPLAY TUTORIAL</button>
       <button class="btn-3d btn-red" id="ms-logout" style="padding:10px;font-size:13px;">LOGOUT ACCOUNT</button>
@@ -595,28 +599,136 @@
   const CARD_MAP = Object.fromEntries(CONFIG.cards.map(c => [c.id, c]));
 
   /* =========================================================================
-   * 2. AUDIO ENGINE (WebAudio Synth)
+   * 2. AUDIO ENGINE (5 Arena Themes + 16 Per-Character Weapon/Action SFX)
    * ========================================================================= */
   const AudioFX = {
-    ctx: null, muted: false,
-    init() { if (!this.ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) this.ctx = new AC(); } if (this.ctx?.state === 'suspended') this.ctx.resume(); },
-    tone(f, d, type = 'sine', v = 0.12, slide = null) {
+    ctx: null, muted: false, musicVol: 0.25, sfxVol: 0.80,
+    musicGain: null, sfxGain: null, musicTimer: null, activeVoices: 0, lastSfxAt: {},
+    init() {
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        this.ctx = new AC();
+        this.musicGain = this.ctx.createGain();
+        this.sfxGain = this.ctx.createGain();
+        this.musicGain.connect(this.ctx.destination);
+        this.sfxGain.connect(this.ctx.destination);
+        this.syncGains();
+      }
+      if (this.ctx?.state === 'suspended') this.ctx.resume();
+    },
+    syncGains() {
+      if (!this.ctx) return;
+      this.musicGain.gain.setTargetAtTime(this.muted ? 0 : this.musicVol * 0.45, this.ctx.currentTime, 0.03);
+      this.sfxGain.gain.setTargetAtTime(this.muted ? 0 : this.sfxVol, this.ctx.currentTime, 0.03);
+    },
+    tone(f, d, type = 'sine', v = 0.14, slide = null, bus = 'sfx') {
       if (this.muted) return; this.init(); if (!this.ctx) return;
+      if (bus === 'sfx' && this.activeVoices >= 8) return;
       const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
       o.type = type; o.frequency.setValueAtTime(f, t);
       if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(25, slide), t + d);
       g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
-      o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t + d);
+      o.connect(g); g.connect(bus === 'music' ? this.musicGain : this.sfxGain);
+      if (bus === 'sfx') this.activeVoices++;
+      o.onended = () => { if (bus === 'sfx') this.activeVoices = Math.max(0, this.activeVoices - 1); };
+      o.start(t); o.stop(t + d);
     },
-    click() { this.tone(520, 0.05, 'triangle', 0.1, 700); },
+    noise(d, v = 0.12, filterFreq = 900) {
+      if (this.muted || this.activeVoices >= 8) return; this.init(); if (!this.ctx) return;
+      const len = Math.floor(this.ctx.sampleRate * d);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      const src = this.ctx.createBufferSource(); src.buffer = buf;
+      const flt = this.ctx.createBiquadFilter(); flt.type = 'bandpass'; flt.frequency.value = filterFreq;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(v, this.ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + d);
+      src.connect(flt); flt.connect(g); g.connect(this.sfxGain);
+      this.activeVoices++;
+      src.onended = () => { this.activeVoices = Math.max(0, this.activeVoices - 1); };
+      src.start();
+    },
+    startArenaMusic(arenaId) {
+      this.stopMusic();
+      this.init();
+      const themes = {
+        1: { tempo: 320, bass: [130.8, 130.8, 164.8, 196], lead: [261.6, 329.6, 392, 329.6, 293.7, 349.2, 392, 523.3], wave: 'triangle', bassWave: 'sine' },
+        2: { tempo: 270, bass: [196, 146.8, 196, 174.6],  lead: [392, 440, 493.9, 392, 349.2, 392, 440, 293.7],       wave: 'sine',     bassWave: 'triangle' },
+        3: { tempo: 360, bass: [146.8, 146.8, 116.5, 130.8], lead: [293.7, 349.2, 311.1, 261.6, 220, 261.6, 293.7, 220], wave: 'sawtooth', bassWave: 'triangle' },
+        4: { tempo: 290, bass: [110, 110, 130.8, 98],     lead: [220, 261.6, 329.6, 293.7, 220, 196, 246.9, 220],     wave: 'sawtooth', bassWave: 'sawtooth' },
+        5: { tempo: 250, bass: [174.6, 220, 261.6, 196],  lead: [349.2, 440, 523.3, 698.5, 659.3, 587.3, 523.3, 440], wave: 'square',   bassWave: 'triangle' }
+      };
+      const th = themes[arenaId] || themes[1];
+      let step = 0;
+      const playStep = () => {
+        if (!this.ctx) return;
+        const nLead = th.lead[step % th.lead.length];
+        const nBass = th.bass[Math.floor(step / 2) % th.bass.length];
+        this.tone(nLead, (th.tempo / 1000) * 0.85, th.wave, 0.16, null, 'music');
+        if (step % 2 === 0) this.tone(nBass, (th.tempo / 1000) * 1.6, th.bassWave, 0.22, null, 'music');
+        step++;
+      };
+      playStep();
+      this.musicTimer = setInterval(playStep, th.tempo);
+    },
+    stopMusic() {
+      if (this.musicTimer) { clearInterval(this.musicTimer); this.musicTimer = null; }
+    },
+    playUnitSfx(cardId, action) {
+      const now = performance.now();
+      const key = `${cardId}_${action}`;
+      if (now - (this.lastSfxAt[key] || 0) < 70) return;
+      this.lastSfxAt[key] = now;
+      const profile = {
+        knight:     { f: 420, t: 'triangle', w: 'sword' },
+        archers:    { f: 620, t: 'sine',     w: 'bow' },
+        giant:      { f: 95,  t: 'sine',     w: 'mace' },
+        fireball:   { f: 160, t: 'sawtooth', w: 'fire' },
+        goblins:    { f: 760, t: 'square',   w: 'dagger' },
+        arrows:     { f: 680, t: 'triangle', w: 'bow' },
+        cannon:     { f: 105, t: 'sawtooth', w: 'cannon' },
+        musketeer:  { f: 520, t: 'sawtooth', w: 'gun' },
+        zap:        { f: 920, t: 'sawtooth', w: 'zap' },
+        hogrider:   { f: 240, t: 'triangle', w: 'hog' },
+        skarmy:     { f: 840, t: 'square',   w: 'bone' },
+        babydragon: { f: 340, t: 'sawtooth', w: 'fire' },
+        valkyrie:   { f: 310, t: 'sawtooth', w: 'axe' },
+        wizard:     { f: 480, t: 'sine',     w: 'magic' },
+        prince:     { f: 380, t: 'triangle', w: 'charge' },
+        pekka:      { f: 120, t: 'sawtooth', w: 'heavy' }
+      }[cardId] || { f: 300, t: 'triangle', w: 'sword' };
+
+      if (action === 'deploy') {
+        this.tone(profile.f * 0.7, 0.14, profile.t, 0.18, profile.f * 1.15);
+        if (profile.w === 'hog' || profile.w === 'charge') setTimeout(() => this.tone(180, 0.06, 'triangle', 0.15, 90), 80);
+      } else if (action === 'attack') {
+        if (profile.w === 'bow') { this.tone(540, 0.08, 'triangle', 0.16, 260); this.noise(0.08, 0.1, 2200); }
+        else if (profile.w === 'mace' || profile.w === 'heavy') { this.tone(100, 0.18, 'sine', 0.24, 38); this.noise(0.1, 0.14, 420); }
+        else if (profile.w === 'cannon' || profile.w === 'gun') { this.noise(0.14, 0.22, 650); this.tone(130, 0.16, 'sawtooth', 0.18, 45); }
+        else if (profile.w === 'bone') { this.tone(920, 0.05, 'square', 0.12, 480); }
+        else if (profile.w === 'fire' || profile.w === 'magic') { this.noise(0.14, 0.14, 1200); this.tone(profile.f, 0.14, 'sine', 0.14, profile.f * 0.5); }
+        else { this.tone(profile.f, 0.09, 'sawtooth', 0.15, profile.f * 1.4); this.noise(0.05, 0.09, 2600); }
+      } else if (action === 'defend') {
+        this.tone(profile.f * 1.3, 0.08, 'square', 0.12, profile.f * 0.9);
+      } else if (action === 'hit') {
+        this.tone(Math.max(85, profile.f * 0.45), 0.06, 'square', 0.09, 60);
+      } else if (action === 'special') {
+        this.tone(profile.f * 1.4, 0.22, 'sawtooth', 0.2, profile.f * 0.6);
+      } else if (action === 'death') {
+        this.tone(profile.f * 0.6, 0.18, 'triangle', 0.14, 45);
+      }
+    },
+    click() { this.tone(520, 0.05, 'triangle', 0.12, 700); },
     deploy() { this.tone(220, 0.13, 'sine', 0.14, 460); },
-    hit() { this.tone(145, 0.07, 'square', 0.06, 70); },
-    boom() { this.tone(105, 0.26, 'sawtooth', 0.16, 35); },
-    zap() { this.tone(820, 0.11, 'sawtooth', 0.1, 220); },
-    towerDown() { this.tone(130, 0.42, 'sawtooth', 0.2, 32); },
-    chest() { [392, 523, 659, 784].forEach((f, i) => setTimeout(() => this.tone(f, 0.16, 'triangle', 0.14), i * 70)); },
-    win() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.tone(f, 0.2, 'triangle', 0.15), i * 100)); },
-    lose() { [392, 349, 311, 261].forEach((f, i) => setTimeout(() => this.tone(f, 0.22, 'sawtooth', 0.11), i * 120)); }
+    hit() { this.tone(145, 0.07, 'square', 0.08, 70); },
+    boom() { this.tone(105, 0.26, 'sawtooth', 0.2, 35); this.noise(0.24, 0.18, 450); },
+    zap() { this.tone(820, 0.12, 'sawtooth', 0.16, 220); this.noise(0.09, 0.14, 3000); },
+    towerDown() { this.tone(130, 0.42, 'sawtooth', 0.24, 32); this.noise(0.35, 0.2, 320); },
+    chest() { [392, 523, 659, 784].forEach((f, i) => setTimeout(() => this.tone(f, 0.16, 'triangle', 0.16), i * 70)); },
+    win() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.tone(f, 0.2, 'triangle', 0.17), i * 100)); },
+    lose() { [392, 349, 311, 261].forEach((f, i) => setTimeout(() => this.tone(f, 0.22, 'sawtooth', 0.13), i * 120)); }
   };
 
   /* =========================================================================
@@ -1451,6 +1563,7 @@
       document.getElementById('battle-screen').classList.add('active');
       this.renderHand();
       this.banner(tutorialMode ? 'TUTORIAL BATTLE!' : 'BATTLE START!');
+      AudioFX.startArenaMusic(Progression.getArena().id);
       AudioFX.deploy();
 
       this.lastT = performance.now();
@@ -1519,7 +1632,7 @@
       } else {
         this.aiElixir -= s.elixir;
       }
-      AudioFX.deploy();
+      AudioFX.playUnitSfx(cardId, 'deploy');
       this.parts.push({ kind: 'ring', x, y, r: 6, maxR: 32, col: team === 'player' ? '#4ade80' : '#f87171', life: 0.35, max: 0.35 });
 
       if (s.type === 'spell') {
@@ -1558,7 +1671,8 @@
     },
 
     hitUnit(u, dmg, fx, fy) {
-      u.hp -= dmg; u.flash = 0.14; AudioFX.hit();
+      u.hp -= dmg; u.flash = 0.14;
+      AudioFX.playUnitSfx(u.cardId, u.hp <= 0 ? 'death' : 'hit');
       this.nums.push({ x: u.x, y: u.y - 18, txt: `-${dmg}`, life: 0.65 });
       const a = Math.atan2(u.y - fy, u.x - fx);
       u.x += Math.cos(a) * 3; u.y += Math.sin(a) * 3;
@@ -1649,6 +1763,7 @@
         if (bestD <= u.stats.range + (best.kind === 'tower' ? 18 : 0)) {
           if (u.cd <= 0) {
             u.cd = u.stats.atkSpd; u.atkAnim = 1;
+            AudioFX.playUnitSfx(u.cardId, (u.stats.spinAoE || u.stats.charge) ? 'special' : 'attack');
             if (u.stats.range > 45) this.projs.push({ team: u.team, kind: 'arrow', x: u.x, y: u.y - 8, target: best.ref, isTower: best.kind === 'tower', spd: 270, dmg: u.stats.dmg, splash: u.stats.splash || 0, color: u.stats.color });
             else if (u.stats.spinAoE) this.splash(u.team, u.x, u.y, u.stats.spinAoE, u.stats.dmg);
             else if (best.kind === 'tower') this.hitTower(best.ref, u.stats.dmg);
@@ -1780,6 +1895,7 @@
     finish(forfeit = false) {
       if (!this.active) return;
       this.active = false; cancelAnimationFrame(this.raf);
+      AudioFX.stopMusic();
       document.getElementById('battle-screen').classList.remove('active');
 
       const won = !forfeit && this.pCrowns > this.aiCrowns;
@@ -1863,9 +1979,22 @@
   document.getElementById('ms-close').onclick = () => document.getElementById('modal-settings').classList.remove('show');
   document.getElementById('mp-mute').onclick = document.getElementById('ms-mute').onclick = () => {
     AudioFX.muted = !AudioFX.muted;
+    AudioFX.syncGains();
     document.getElementById('ms-mute').textContent = AudioFX.muted ? 'OFF' : 'ON';
     document.getElementById('mp-mute').textContent = AudioFX.muted ? '🔇 SOUND: OFF' : '🔊 SOUND: ON';
   };
+  const syncMusicVol = (v) => {
+    AudioFX.musicVol = Number(v) / 100; AudioFX.syncGains();
+    document.getElementById('ms-music-vol').value = v; document.getElementById('mp-music-vol').value = v;
+  };
+  const syncSfxVol = (v) => {
+    AudioFX.sfxVol = Number(v) / 100; AudioFX.syncGains();
+    document.getElementById('ms-sfx-vol').value = v; document.getElementById('mp-sfx-vol').value = v;
+  };
+  document.getElementById('ms-music-vol').oninput = (e) => syncMusicVol(e.target.value);
+  document.getElementById('mp-music-vol').oninput = (e) => syncMusicVol(e.target.value);
+  document.getElementById('ms-sfx-vol').oninput = (e) => syncSfxVol(e.target.value);
+  document.getElementById('mp-sfx-vol').oninput = (e) => syncSfxVol(e.target.value);
   document.getElementById('ms-speed').onclick = () => {
     currentSave.battleSpeed = currentSave.battleSpeed === 1 ? 1.5 : 1;
     document.getElementById('ms-speed').textContent = currentSave.battleSpeed === 1 ? 'NORMAL' : 'FAST';

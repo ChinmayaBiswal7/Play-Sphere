@@ -15,6 +15,9 @@ export class GullyEnvironment {
     this.lamps = [];
     this.group = new THREE.Group();
     scene.add(this.group);
+    this.stadiumGroup = new THREE.Group();
+    this.stadiumGroup.visible = false;
+    scene.add(this.stadiumGroup);
 
     this._buildTextures();
     this._buildStreetGround();
@@ -534,5 +537,100 @@ export class GullyEnvironment {
         }
       }
     });
+  }
+
+  setVenue(venue = 'gully') {
+    if (venue === 'modi') {
+      this.group.visible = false;
+      this.stadiumGroup.visible = true;
+      if (this.stadiumGroup.children.length === 0) this._buildNarendraModiStadium();
+    } else {
+      this.group.visible = true;
+      this.stadiumGroup.visible = false;
+    }
+  }
+
+  _buildNarendraModiStadium() {
+    const g = this.stadiumGroup;
+    // 1. Vast circular emerald outfield + central pitch strip
+    const turf = new THREE.Mesh(
+      new THREE.CircleGeometry(56, 64),
+      new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.85 })
+    );
+    turf.rotation.x = -Math.PI / 2;
+    turf.receiveShadow = true;
+    g.add(turf);
+
+    const pitch = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.2, 20),
+      new THREE.MeshStandardMaterial({ color: 0xd6b88d, roughness: 0.9 })
+    );
+    pitch.rotation.x = -Math.PI / 2;
+    pitch.position.y = 0.02;
+    pitch.receiveShadow = true;
+    g.add(pitch);
+
+    // 2. Vast circular stepped double-tier seating bowl (Motera signature saffron/blue)
+    const lowerBowl = new THREE.Mesh(
+      new THREE.CylinderGeometry(64, 52, 9, 64, 1, true),
+      new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.78, side: THREE.DoubleSide })
+    );
+    lowerBowl.position.y = 4.5;
+    g.add(lowerBowl);
+
+    const upperBowl = new THREE.Mesh(
+      new THREE.CylinderGeometry(74, 64, 10, 64, 1, true),
+      new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.75, side: THREE.DoubleSide })
+    );
+    upperBowl.position.y = 14;
+    g.add(upperBowl);
+
+    // 3. Continuous circular LED floodlight roof ring (no tall isolated towers)
+    const roofRing = new THREE.Mesh(
+      new THREE.RingGeometry(56, 76, 64),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4, metalness: 0.25, side: THREE.DoubleSide })
+    );
+    roofRing.rotation.x = -Math.PI / 2;
+    roofRing.position.y = 20.5;
+    g.add(roofRing);
+
+    const ledRing = new THREE.Mesh(
+      new THREE.TorusGeometry(56.5, 0.5, 8, 64),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a })
+    );
+    ledRing.rotation.x = Math.PI / 2;
+    ledRing.position.y = 19.8;
+    g.add(ledRing);
+
+    // 4. Instanced crowd around the circular bowl
+    const crowdGeo = new THREE.BoxGeometry(0.7, 1.1, 0.7);
+    const crowdMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 });
+    const count = 320;
+    const crowd = new THREE.InstancedMesh(crowdGeo, crowdMat, count);
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+    const palette = [0x3b82f6, 0xf97316, 0xfacc15, 0xef4444, 0x22c55e];
+    for (let i = 0; i < count; i++) {
+      const ang = (i / count) * Math.PI * 2;
+      const tier = i % 2 === 0 ? 57 : 67;
+      const y = i % 2 === 0 ? 6.5 : 13.5;
+      dummy.position.set(Math.cos(ang) * tier, y, Math.sin(ang) * tier);
+      dummy.lookAt(0, y, 0);
+      dummy.updateMatrix();
+      crowd.setMatrixAt(i, dummy.matrix);
+      col.setHex(palette[i % palette.length]);
+      crowd.setColorAt(i, col);
+    }
+    crowd.instanceMatrix.needsUpdate = true;
+    if (crowd.instanceColor) crowd.instanceColor.needsUpdate = true;
+    g.add(crowd);
+
+    // 5. Sightscreen & Scoreboard
+    const sight = new THREE.Mesh(
+      new THREE.BoxGeometry(14, 5.5, 0.6),
+      new THREE.MeshBasicMaterial({ color: 0x0f172a })
+    );
+    sight.position.set(0, 3.2, -52);
+    g.add(sight);
   }
 }

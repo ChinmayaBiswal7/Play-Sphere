@@ -101,7 +101,7 @@
 
       <div class="mobile-buttons-zone">
         <button class="mobile-btn btn-sprint" id="touch-btn-sprint">SPRINT</button>
-        <button class="mobile-btn btn-tackle" id="touch-btn-tackle">TACKLE</button>
+        <button class="mobile-btn btn-tackle" id="touch-btn-dribble">DRIBBLE</button>
         <button class="mobile-btn btn-pass" id="touch-btn-pass">PASS</button>
         <button class="mobile-btn btn-shoot" id="touch-btn-shoot">SHOOT</button>
       </div>
@@ -540,6 +540,16 @@
         <!-- Center: Actions -->
         <div class="preview-center-actions" style="flex: 0 0 auto; width: 270px; max-width: 100%; display: flex; flex-direction: column; gap: 12px; align-items: center; justify-content: center; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 20px; padding: 20px 14px; backdrop-filter: blur(10px); box-shadow: inset 0 0 20px rgba(255,255,255,0.02); margin: 0 auto;">
           
+          <div style="width:100%;display:flex;gap:8px;margin-bottom:4px;">
+            <select id="fb-stadium-select" onchange="window.setFootballStadium && window.setFootballStadium(this.value, document.getElementById('fb-time-select').value)" style="flex:1;padding:8px;border-radius:10px;background:#0f172a;color:#fff;border:1px solid rgba(255,255,255,0.2);font-family:'Orbitron',sans-serif;font-size:0.7rem;font-weight:700;">
+              <option value="default">🏟️ Default Arena</option>
+              <option value="bernabeu">🏟️ Santiago Bernabéu</option>
+            </select>
+            <select id="fb-time-select" onchange="window.setFootballStadium && window.setFootballStadium(document.getElementById('fb-stadium-select').value, this.value)" style="width:92px;padding:8px;border-radius:10px;background:#0f172a;color:#fde047;border:1px solid rgba(255,255,255,0.2);font-family:'Orbitron',sans-serif;font-size:0.7rem;font-weight:700;">
+              <option value="night">🌙 Night</option>
+              <option value="day">☀️ Day</option>
+            </select>
+          </div>
           <button class="menu-btn primary-btn" id="menu-start-btn" style="width: 100%; padding: 14px 24px; font-size: 1rem; border-radius: 30px; font-weight: 900; font-family: 'Orbitron', sans-serif; background: #a3e635; color: #000; border: none; cursor: pointer; box-shadow: var(--glow-lime); transition: all 0.25s ease; letter-spacing: 1.5px; text-transform: uppercase;">⚡ START MATCH</button>
 
           <button class="menu-btn secondary-btn" id="btn-goto-management" style="width: 100%; padding: 12px 24px; border-radius: 30px; font-family: 'Orbitron', sans-serif; font-size: 0.85rem; font-weight: 700; border: 1.5px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.05); color: #fff; cursor: pointer; display: flex; justify-content: space-between; align-items: center; transition: all 0.25s ease; letter-spacing: 1px;">

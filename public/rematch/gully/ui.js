@@ -27,6 +27,7 @@ export class GullyUI {
       overs: 2,
       diff: 'pro',
       time: 'afternoon',
+      venue: 'gully',
       userTeam: TEAMS[0],
       oppTeam: TEAMS[1],
       oneTipOneHand: true,
@@ -294,6 +295,11 @@ export class GullyUI {
                   <div class="gc-pill active" data-diff="pro">Pro</div>
                   <div class="gc-pill" data-diff="legend">Legend</div>
                 </div>
+                <span class="gc-opt-lbl">Stadium / Venue</span>
+                <div class="gc-pills-row" id="gc-venue-row">
+                  <div class="gc-pill active" data-venue="gully">Mohalla Gully</div>
+                  <div class="gc-pill" data-venue="modi">Narendra Modi Stadium</div>
+                </div>
                 <span class="gc-opt-lbl">Time of Day Lighting</span>
                 <div class="gc-pills-row" id="gc-time-row">
                   <div class="gc-pill active" data-time="afternoon">Afternoon Sun</div>
@@ -474,6 +480,16 @@ export class GullyUI {
         b.classList.add('active');
         this.settings.time = b.dataset.time || 'afternoon';
         this.h.onChangeLighting(this.settings.time);
+        this._refreshFixtureSummary();
+      });
+    });
+
+    document.querySelectorAll('#gc-venue-row .gc-pill').forEach(b => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('#gc-venue-row .gc-pill').forEach(p => p.classList.remove('active'));
+        b.classList.add('active');
+        this.settings.venue = b.dataset.venue || 'gully';
+        if (this.h.onChangeVenue) this.h.onChangeVenue(this.settings.venue);
         this._refreshFixtureSummary();
       });
     });

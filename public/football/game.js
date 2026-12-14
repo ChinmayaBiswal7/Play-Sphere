@@ -721,7 +721,7 @@ function triggerTeammatePass() {
     return best;
   };
 
-  const targetTeammate = findBestInCone(0.32, 44.0) || findBestInCone(-0.35, 48.0);
+  const targetTeammate = findBestInCone(0.25, 46.0);
 
   gameState.ballDribbler.kickCooldown = 0.75;
   gameState.ballDribbler.stamina = Math.max(0, gameState.ballDribbler.stamina - 3.5);
@@ -861,20 +861,50 @@ function initMobileTouchEvents() {
   const setupBtn = (id, stateProp) => {
     const btn = document.getElementById(id);
     if (btn) {
-      btn.ontouchstart = (e) => { e.preventDefault(); gameState.touchState[stateProp] = true; };
-      btn.ontouchend = (e) => { gameState.touchState[stateProp] = false; };
+      const down = (e) => { e.preventDefault(); gameState.touchState[stateProp] = true; };
+      const up = () => { gameState.touchState[stateProp] = false; };
+      btn.ontouchstart = down;
+      btn.ontouchend = up;
+      btn.onpointerdown = down;
+      btn.onpointerup = up;
+      btn.onpointerleave = up;
     }
   };
   setupBtn('touch-btn-sprint', 'btnSprint');
-  setupBtn('touch-btn-tackle', 'btnTackle');
+  setupBtn('touch-btn-dribble', 'btnDribble');
   setupBtn('touch-btn-pass', 'btnPass');
   setupBtn('touch-btn-shoot', 'btnShoot');
-  
-  document.getElementById('touch-btn-pass').addEventListener('touchstart', () => {
-    if (gameState.gameActive && !gameState.isGoalScoringPause) {
-      triggerTeammatePass();
+
+  const handlePassAction = () => {
+    if (!gameState.gameActive || gameState.isGoalScoringPause) return;
+    if (gameState.setPiece && gameState.setPiece.active && gameState.setPiece.team === TEAMS.RED) {
+      const sp = gameState.setPiece;
+      if (sp.type === 'corner') sp.mode = 'player';
+      executeSetPieceKickOrPass(false);
+      return;
     }
-  });
+    if (gameState.ballDribbler === gameState.userGoalKeeper && gameState.userGoalKeeper.isHoldingBall) {
+      const gk = gameState.userGoalKeeper;
+      const openMate = gameState.players.filter(p => p.team === TEAMS.RED && !p.isGoalkeeper)
+        .sort((a, b) => a.group.position.distanceTo(gk.group.position) - b.group.position.distanceTo(gk.group.position))[0];
+      gk.isHoldingBall = false; gk.kickCooldown = 1.2;
+      const dir = openMate ? openMate.group.position.clone().sub(gameState.ballMesh.position).setY(0.06).normalize() : new THREE.Vector3(1, 0.08, 0).normalize();
+      kickBall(dir, 14.5, null);
+      if (openMate) gameState.userControlledPlayer = openMate;
+      return;
+    }
+    if (gameState.ballDribbler && gameState.ballDribbler.team === TEAMS.RED) {
+      triggerTeammatePass();
+    } else {
+      // Without the ball: PASS switches to nearest teammate to the ball
+      const bPos = gameState.ballMesh.position;
+      const nextP = gameState.players.filter(p => p.team === TEAMS.RED && !p.isGoalkeeper && p !== gameState.userControlledPlayer)
+        .sort((a, b) => a.group.position.distanceTo(bPos) - b.group.position.distanceTo(bPos))[0];
+      if (nextP) gameState.userControlledPlayer = nextP;
+    }
+  };
+  const pBtn = document.getElementById('touch-btn-pass');
+  if (pBtn) pBtn.addEventListener('pointerdown', handlePassAction);
 }
 
 function handleKeyboardActionTriggers(e) {
@@ -1014,17 +1044,30 @@ function handleKeyboardActionTriggers(e) {
   }
 
   // --- REGULAR GAMEPLAY KEY INPUTS ---
-  if (e.code === 'KeyE' || e.code === 'Enter') {
+  if (gameState.ballDribbler === gameState.userGoalKeeper && gameState.userGoalKeeper.isHoldingBall) {
+    const gk = gameState.userGoalKeeper;
+    if (e.code === 'KeyE' || e.code === 'KeyX' || e.code === 'Enter') {
+      const openMate = gameState.players.filter(p => p.team === TEAMS.RED && !p.isGoalkeeper)
+        .sort((a, b) => a.group.position.distanceTo(gk.group.position) - b.group.position.distanceTo(gk.group.position))[0];
+      gk.isHoldingBall = false; gk.kickCooldown = 1.2;
+      const dir = openMate ? openMate.group.position.clone().sub(gameState.ballMesh.position).setY(0.06).normalize() : new THREE.Vector3(1, 0.08, 0).normalize();
+      kickBall(dir, 14.5, null);
+      if (openMate) gameState.userControlledPlayer = openMate;
+      return;
+    }
+    if (e.code === 'Space') {
+      gk.isHoldingBall = false; gk.kickCooldown = 1.2;
+      kickBall(new THREE.Vector3(1.0, 0.24, (Math.random() - 0.5) * 0.35).normalize(), 24.0, null);
+      return;
+    }
+  }
+
+  if (e.code === 'KeyE' || e.code === 'KeyX' || e.code === 'Enter') {
     if (gameState.ballDribbler && gameState.ballDribbler.team === TEAMS.RED) {
       triggerTeammatePass();
     } else {
       switchToNearestRedPlayer();
     }
-  }
-
-  // KeyC: Instant defender switch when NOT in possession (holds Close Dribble when holding ball)
-  if (e.code === 'KeyC' && (!gameState.ballDribbler || gameState.ballDribbler.team !== TEAMS.RED)) {
-    switchToNearestRedPlayer();
   }
 
   if (e.code === 'KeyQ') {
@@ -1267,20 +1310,28 @@ function animate() {
               }
             }
           } else {
-            // Dribbling modifier
+            // Dribbling / Jockey modifier
             const isDribbleActive = gameState.keys.c || SocketController.controllerInput.btnL1 || gameState.touchState.btnDribble || (typeof gamepadState !== 'undefined' && gamepadState.btnL1);
-            gameState.userControlledPlayer.isDribbling = isDribbleActive;
+            const uPl = gameState.userControlledPlayer;
+            uPl.isDribbling = isDribbleActive;
 
-            // Sprint mode (requires stamina > 5.0)
-            const canSprint = gameState.userControlledPlayer.stamina > 5.0;
-            const isSprinting = (gameState.keys.shift || SocketController.controllerInput.btnR1 || gameState.touchState.btnSprint || (typeof gamepadState !== 'undefined' && gamepadState.btnR1)) && canSprint;
+            // Stamina & Sprint system (empty in ~7s, refills when not sprinting, locked at 0 until >= 20)
+            if (uPl.stamina <= 0) uPl.sprintLocked = true;
+            else if (uPl.stamina >= 20) uPl.sprintLocked = false;
+            const wantsSprint = gameState.keys.shift || SocketController.controllerInput.btnR1 || gameState.touchState.btnSprint || (typeof gamepadState !== 'undefined' && gamepadState.btnR1);
+            const isSprinting = wantsSprint && !uPl.sprintLocked && uPl.stamina > 0;
+            if (isSprinting) {
+              uPl.stamina = Math.max(0, uPl.stamina - 14.3 * dt);
+            } else {
+              uPl.stamina = Math.min(100, uPl.stamina + 10.0 * dt);
+            }
 
             // Dynamic Speed calculation
-            let baseSpeed = gameState.userControlledPlayer.speed;
+            let baseSpeed = uPl.speed;
             if (isSprinting) {
-              baseSpeed = gameState.userControlledPlayer.sprintSpeed;
+              baseSpeed = uPl.sprintSpeed;
             } else if (isDribbleActive) {
-              baseSpeed = gameState.userControlledPlayer.speed * 0.62;
+              baseSpeed = uPl.speed * 0.68;
             }
             
             // Low stamina reduces speed factor
@@ -1331,10 +1382,18 @@ function animate() {
             gameState.userControlledPlayer.group.position.x = THREE.MathUtils.clamp(gameState.userControlledPlayer.group.position.x, -PITCH_LENGTH / 2 - 2.0, PITCH_LENGTH / 2 + 2.0);
             gameState.userControlledPlayer.group.position.z = THREE.MathUtils.clamp(gameState.userControlledPlayer.group.position.z, -PITCH_WIDTH / 2 - 2.0, PITCH_WIDTH / 2 + 2.0);
 
-            // Slide Tackle via Phone/Gamepad/Touch button
-            const isPressingTackle = SocketController.controllerInput.btnSquare || gameState.touchState.btnTackle || (typeof gamepadState !== 'undefined' && gamepadState.btnSquare);
-            const uPl = gameState.userControlledPlayer;
-            if (isPressingTackle && uPl && !uPl.isTackling && !uPl.isFallen && uPl.tackleCooldown <= 0) {
+            // Without the ball: DRIBBLE = jockey (face attacker/ball), SHOOT = tackle
+            const hasBall = gameState.ballDribbler === uPl;
+            if (!hasBall && isDribbleActive && gameState.ballMesh) {
+              const toBallFace = gameState.ballMesh.position.clone().sub(uPl.group.position).setY(0);
+              if (toBallFace.lengthSq() > 0.05) {
+                uPl.facingDir.copy(toBallFace).normalize();
+                uPl.group.rotation.y = Math.atan2(uPl.facingDir.x, uPl.facingDir.z);
+              }
+            }
+            const isPressingShootWithoutBall = !hasBall && (!gameState.ballDribbler || gameState.ballDribbler.team !== TEAMS.RED) &&
+              (gameState.keys.space || gameState.touchState.btnShoot || SocketController.controllerInput.btnCircle || SocketController.controllerInput.btnSquare || gameState.touchState.btnTackle);
+            if (isPressingShootWithoutBall && uPl && !uPl.isTackling && !uPl.isFallen && uPl.tackleCooldown <= 0) {
               const toBall = gameState.ballMesh ? gameState.ballMesh.position.clone().sub(uPl.group.position).setY(0) : null;
               const lungeDir = (toBall && toBall.length() < 4.5 && toBall.lengthSq() > 0.01) ? toBall.normalize() : uPl.facingDir;
               uPl.triggerTackle(lungeDir);
@@ -3065,6 +3124,18 @@ export function triggerSetPiece(type, team, spot) {
     const zDir = spot.z > 0 ? 1 : -1;
     kicker.group.position.set(spot.x - xDir * 0.8, 0, spot.z - zDir * 0.8);
     kicker.group.lookAt(spot);
+    // Opponents must stay >= 9.15m from corner arc
+    gameState.players.forEach(p => {
+      if (p.team !== team) {
+        const d = p.group.position.distanceTo(spot);
+        if (d < 9.5) {
+          const push = p.group.position.clone().sub(spot).setY(0);
+          if (push.lengthSq() < 0.01) push.set(-xDir, 0, -zDir);
+          p.group.position.copy(spot).add(push.normalize().multiplyScalar(9.5));
+        }
+      }
+    });
+    gameState.lastKickWasCorner = true;
     
     // Place ball at spot
     gameState.ballMesh.position.copy(spot);
@@ -3079,6 +3150,13 @@ export function triggerSetPiece(type, team, spot) {
     const xDir = spot.x > 0 ? 1 : -1;
     kicker.group.position.set(spot.x - xDir * 1.5, 0, spot.z);
     kicker.group.lookAt(spot);
+    // Opponents stay outside penalty area until ball is kicked
+    const boxEdgeX = (PITCH_LENGTH / 2 - 16.5) * xDir;
+    gameState.players.forEach(p => {
+      if (p.team !== team && Math.abs(p.group.position.x) > PITCH_LENGTH / 2 - 17.0 && Math.abs(p.group.position.z) < 20.5) {
+        p.group.position.x = boxEdgeX - xDir * 2.5;
+      }
+    });
     
     // Place ball at spot
     gameState.ballMesh.position.copy(spot);

@@ -140,6 +140,7 @@ import { GullyUI } from './ui.js';
       audio.uiClick();
     },
     onChangeLighting: (mode) => applyLighting(mode),
+    onChangeVenue: (venue) => env && env.setVenue(venue),
     onToggleSfx: () => { audio.enabled = !audio.enabled; return audio.enabled; },
     onTogglePause: () => togglePause(),
     onStartMatch: (cfg) => startMatch(cfg),
@@ -335,6 +336,7 @@ import { GullyUI } from './ui.js';
 
   // ---------- Match Loop Helpers ----------
   function startMatch(cfg) {
+    if (env && cfg.venue) env.setVenue(cfg.venue);
     matchState.oversLimit = cfg.overs;
     matchState.difficulty = cfg.diff;
     matchState.rules = {

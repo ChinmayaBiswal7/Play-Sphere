@@ -1252,6 +1252,10 @@ export function initEngine3D() {
   keyDir.position.set(-40, 65, -35);
   gameState.scene.add(keyDir);
 
+  window.__fbLights = { ambientLight, hemi, keyDir };
+  window.__fbCustomStadiumGroup = new THREE.Group();
+  gameState.scene.add(window.__fbCustomStadiumGroup);
+
   createFloodlightTowers(gameState.scene);
 
   // Pitch floor with subtle dew specular sheen
@@ -1350,3 +1354,98 @@ export function initEngine3D() {
     gameState.renderer.setSize(window.innerWidth, window.innerHeight);
   });
 }
+
+/* ─── SANTIAGO BERNABÉU & STADIUM/LIGHTING SWITCHER ────────────────────────── */
+export function buildSantiagoBernabeu(group) {
+  const shellMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.78, roughness: 0.24 });
+  const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.65, roughness: 0.35 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.45, roughness: 0.35, transparent: true, opacity: 0.88, side: THREE.DoubleSide });
+  const ledAccentMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
+  // 1. Metallic wraparound outer louver shell (6 sculpted silver bands wrapping 360 deg)
+  for (let b = 0; b < 6; b++) {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(68 + b * 0.6, 0.85, 8, 64), shellMat);
+    band.rotation.x = Math.PI / 2;
+    band.scale.set(1.22, 0.96, 1);
+    band.position.y = 4.5 + b * 3.8;
+    group.add(band);
+  }
+  const ledRing = new THREE.Mesh(new THREE.TorusGeometry(70.5, 0.35, 6, 64), ledAccentMat);
+  ledRing.rotation.x = Math.PI / 2;
+  ledRing.scale.set(1.22, 0.96, 1);
+  ledRing.position.y = 14.2;
+  group.add(ledRing);
+
+  // 2. Steep royal-blue & white multi-tier upper stands
+  const tierBlue = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.72 });
+  const tierWhite = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.65 });
+  [
+    { x: 0, z: -43, w: 120, ry: 0 },
+    { x: 0, z: 43, w: 120, ry: Math.PI },
+    { x: -64, z: 0, w: 80, ry: Math.PI / 2 },
+    { x: 64, z: 0, w: 80, ry: -Math.PI / 2 }
+  ].forEach(s => {
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(s.w, 12, 10), tierBlue);
+    upper.position.set(s.x, 19, s.z);
+    upper.rotation.y = s.ry;
+    group.add(upper);
+
+    const fascia = new THREE.Mesh(new THREE.BoxGeometry(s.w, 1.2, 0.6), tierWhite);
+    fascia.position.set(s.x * 0.92, 13.5, s.z * 0.92);
+    fascia.rotation.y = s.ry;
+    group.add(fascia);
+  });
+
+  // 3. Retractable roof trusses + outer cantilevered roof canopy
+  const roofRing = new THREE.Mesh(new THREE.RingGeometry(42, 76, 64), roofMat);
+  roofRing.rotation.x = -Math.PI / 2;
+  roofRing.scale.set(1.25, 0.95, 1);
+  roofRing.position.y = 29;
+  group.add(roofRing);
+
+  // Retractable roof cross-trusses
+  [-36, -12, 12, 36].forEach(tx => {
+    const truss = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.8, 102), darkSteelMat);
+    truss.position.set(tx, 29.6, 0);
+    group.add(truss);
+  });
+
+  // 4. 360-degree suspended halo scoreboard
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(16, 1.2, 8, 40), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+  halo.rotation.x = Math.PI / 2;
+  halo.position.y = 26.5;
+  group.add(halo);
+  const haloScreen = new THREE.Mesh(new THREE.TorusGeometry(15.2, 0.6, 8, 40), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+  haloScreen.rotation.x = Math.PI / 2;
+  haloScreen.position.y = 26.5;
+  group.add(haloScreen);
+}
+
+window.setFootballStadium = function (stadiumId = 'default', lighting = 'night') {
+  if (!gameState.scene || !window.__fbCustomStadiumGroup) return;
+  const g = window.__fbCustomStadiumGroup;
+  while (g.children.length) g.remove(g.children[0]);
+
+  if (stadiumId === 'bernabeu') {
+    buildSantiagoBernabeu(g);
+  }
+
+  const lights = window.__fbLights;
+  if (lights) {
+    if (lighting === 'day') {
+      gameState.scene.background = new THREE.Color(0x60a5fa);
+      gameState.scene.fog = new THREE.FogExp2(0x93c5fd, 0.0016);
+      lights.ambientLight.intensity = 0.72;
+      lights.hemi.intensity = 0.85;
+      lights.keyDir.color.setHex(0xfff7ed);
+      lights.keyDir.intensity = 1.25;
+    } else {
+      gameState.scene.background = new THREE.Color(0x040914);
+      gameState.scene.fog = new THREE.FogExp2(0x040914, 0.0028);
+      lights.ambientLight.intensity = 0.42;
+      lights.hemi.intensity = 0.55;
+      lights.keyDir.color.setHex(0xeef6ff);
+      lights.keyDir.intensity = 0.55;
+    }
+  }
+};

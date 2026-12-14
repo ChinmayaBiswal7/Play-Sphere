@@ -506,16 +506,29 @@ export function handleDribblingAndTackling(dt) {
     if (!gk) return;
     gk.update(dt, false);
 
-    // 1. If currently holding the ball, stand still and tick timer
+    // 1. If currently holding the ball, stand still and tick timer (max 8s rule)
     if (gk.isHoldingBall) {
       gk.velocity.set(0, 0, 0);
       gk.holdBallTime += dt;
-      if (gk.holdBallTime > 2.5) {
-        // Release and drop-kick downfield!
+      // 8-second law: holding > 8s awards a corner kick to the opposing team
+      if (gk.holdBallTime > 8.0) {
         gk.isHoldingBall = false;
-        const kickDir = new THREE.Vector3(gk.team === TEAMS.RED ? 1.0 : -1.0, 0.22, (Math.random() - 0.5) * 0.45).normalize();
-        kickBall(kickDir, 22.0 + Math.random() * 5.0);
-        gk.kickCooldown = 1.5; // prevent immediate recapture
+        gameState.ballDribbler = null;
+        const xEnd = gk.team === TEAMS.RED ? -PITCH_LENGTH / 2 + 0.5 : PITCH_LENGTH / 2 - 0.5;
+        const zEnd = (gk.group.position.z >= 0 ? 1 : -1) * (PITCH_WIDTH / 2 - 0.5);
+        if (window.triggerSetPiece) window.triggerSetPiece('corner', gk.team === TEAMS.RED ? TEAMS.BLUE : TEAMS.RED, new THREE.Vector3(xEnd, 0, zEnd));
+        return;
+      }
+      // AI GK chooses free teammate (short pass) or long kick after 1.6s; User GK waits for PASS/SHOOT (up to 8s)
+      if (gk.team === TEAMS.BLUE && gk.holdBallTime > 1.6) {
+        gk.isHoldingBall = false;
+        const freeMate = gameState.players.filter(p => p.team === TEAMS.BLUE && !p.isGoalkeeper)
+          .sort((a, b) => a.group.position.distanceTo(gk.group.position) - b.group.position.distanceTo(gk.group.position))[0];
+        const kickDir = (freeMate && freeMate.group.position.distanceTo(gk.group.position) < 22)
+          ? freeMate.group.position.clone().sub(gameState.ballMesh.position).setY(0.06).normalize()
+          : new THREE.Vector3(-1.0, 0.22, (Math.random() - 0.5) * 0.45).normalize();
+        kickBall(kickDir, freeMate ? 15.5 : 23.0);
+        gk.kickCooldown = 1.5;
       }
       return;
     }
@@ -529,9 +542,9 @@ export function handleDribblingAndTackling(dt) {
       inPenaltyArea = (bPos.x > PITCH_LENGTH / 2 - 16.5 && Math.abs(bPos.z) < 18.0);
     }
 
-    // 3. Proximity AI Decision: run to pick it up if loose/pressed inside box
+    // 3. Proximity AI Decision: run to pick up loose ball inside box (never steal from dribbler)
     const distToBall = gk.group.position.distanceTo(bPos);
-    const isLoose = !gameState.ballDribbler || gameState.ballDribbler.team !== gk.team;
+    const isLoose = !gameState.ballDribbler;
     
     if (inPenaltyArea && isLoose && bPos.y < 1.8 && distToBall < 5.2 && gk.kickCooldown <= 0) {
       // Go and pick up the ball!
