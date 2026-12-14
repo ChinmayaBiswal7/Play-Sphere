@@ -908,7 +908,7 @@ export function createDetailedPlayer(
 
   // ── TORSO (Tapered Athletic V-Shape: Chest, Waist, Hips, Neck) ──
   const torsoGroup = new THREE.Group();
-  torsoGroup.position.set(0, 0.6, 0);
+  torsoGroup.position.set(0, 0.82, 0);
 
   // Upper Chest (Smooth rounded athletic torso)
   const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.125, 0.23, 12), jerseyMat);
@@ -957,6 +957,7 @@ export function createDetailedPlayer(
   }
 
   playerGroup.parts.torso = torsoGroup;
+  playerGroup.parts.torsoBaseY = 0.82;
 
   // ── HEAD (helmet or cap depending on role) ─────────────────────
   const headGroup = new THREE.Group();
@@ -1074,27 +1075,27 @@ export function createDetailedPlayer(
 
       // Handle — hangs below pivot
       const handle = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.014, 0.014, 0.32, 8), gripMat
+        new THREE.CylinderGeometry(0.014, 0.014, 0.20, 8), gripMat
       );
-      handle.position.y = -0.16;
+      handle.position.y = -0.06;
       sh(handle); batPivot.add(handle);
 
       // Blade — below handle
       const blade = new THREE.Mesh(
-        new THREE.BoxGeometry(0.07, 0.54, 0.03), woodMat
+        new THREE.BoxGeometry(0.072, 0.38, 0.03), woodMat
       );
-      blade.position.y = -0.59;
+      blade.position.y = -0.34;
       sh(blade); batPivot.add(blade);
 
       // Brand sticker on blade
       const sticker = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.05, 0.26),
+        new THREE.PlaneGeometry(0.05, 0.18),
         new THREE.MeshStandardMaterial({ color: '#b91c1c', roughness: 0.1 })
       );
-      sticker.position.set(0, -0.59, 0.016); batPivot.add(sticker);
+      sticker.position.set(0, -0.34, 0.016); batPivot.add(sticker);
 
-      // Rest idle angle — bat points diagonally UP and BACK (guard stance)
-      batPivot.rotation.set(0.4, 0, 0.15);
+      // Rest idle angle — bat held cleanly above crease (never inside ground)
+      batPivot.rotation.set(0.65, 0, 0.22);
 
       handGroup.add(batPivot);
       playerGroup.parts.bat = batPivot;
@@ -1155,17 +1156,17 @@ export function createDetailedPlayer(
     lowerGroup.add(footGroup);
 
     if (isBatsman) {
-      // Batting pads
-      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.44, 0.08), padMat);
-      pad.position.set(0, -0.12, 0.055); sh(pad); lowerGroup.add(pad);
+      // Batting pads (proportioned to shin/knee)
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.32, 0.065), padMat);
+      pad.position.set(0, -0.11, 0.048); sh(pad); lowerGroup.add(pad);
 
-      const kneeRoll = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.06, 0.09), padMat);
-      kneeRoll.position.set(0, -0.01, 0.06); sh(kneeRoll); lowerGroup.add(kneeRoll);
+      const kneeRoll = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.05, 0.075), padMat);
+      kneeRoll.position.set(0, 0.01, 0.052); sh(kneeRoll); lowerGroup.add(kneeRoll);
 
-      const strapT = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.015, 0.09), strapMat);
-      strapT.position.set(0, -0.09, -0.01); sh(strapT); lowerGroup.add(strapT);
-      const strapB = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.015, 0.08), strapMat);
-      strapB.position.set(0, -0.19, -0.01); sh(strapB); lowerGroup.add(strapB);
+      const strapT = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.015, 0.08), strapMat);
+      strapT.position.set(0, -0.08, -0.01); sh(strapT); lowerGroup.add(strapT);
+      const strapB = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.015, 0.075), strapMat);
+      strapB.position.set(0, -0.18, -0.01); sh(strapB); lowerGroup.add(strapB);
     }
 
     legGroup.add(lowerGroup);
@@ -1259,6 +1260,7 @@ export function createRealisticPlayer(
   }
 
   playerGroup.parts.torso = torsoGroup;
+  playerGroup.parts.torsoBaseY = 0.82;
 
   // 3. Head Group (pivots at top of neck y = 0.56m above waist)
   const headGroup = new THREE.Group();

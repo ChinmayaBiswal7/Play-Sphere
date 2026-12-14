@@ -1455,7 +1455,7 @@ function updateTossCaptainsAnimation(dt) {
       if (p.rightLeg) p.rightLeg.rotation.x = 0;
       if (p.leftArm) p.leftArm.rotation.set(0.1, 0, 0.1);
       if (p.rightArm) p.rightArm.rotation.set(0.1, 0, -0.1);
-      if (p.torso) p.torso.position.y = 0.6;
+      if (p.torso) p.torso.position.y = p.torsoBaseY || 0.6;
       if (p.bat) p.bat.scale.set(0, 0, 0);
     }
   }
@@ -1553,7 +1553,7 @@ function updateTossCaptainsAnimation(dt) {
       
       // Static right arm
       if (p.rightArm) p.rightArm.rotation.set(0.25, -0.2, -0.2);
-      if (p.torso) p.torso.position.y = 0.6;
+      if (p.torso) p.torso.position.y = p.torsoBaseY || 0.6;
       if (p.bat) p.bat.scale.set(0, 0, 0);
     }
   }
