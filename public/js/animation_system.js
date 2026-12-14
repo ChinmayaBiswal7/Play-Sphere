@@ -1048,30 +1048,30 @@ function updateBatsmanAnimation(dt) {
     tLeftForeX  = -0.82 + tap * 0.5;
     tLeftForeZ  =  0.68 * handSign;
 
-    // Bat: handle at front hands, blade/toe angled DOWN and BACK toward keeper (-X local = +Z world)
-    tBatX       =  1.05 + tap;
-    tBatY       =  0.25 * handSign;
-    tBatZ       = -0.58 * handSign;
+    // Bat: handle at front hands, blade/toe angled cleanly above the crease (never inside ground)
+    tBatX       =  0.72 + tap;
+    tBatY       =  0.15 * handSign;
+    tBatZ       = -0.35 * handSign;
   } else {
-    // Standing / Talking / Main Menu / Between Overs: upright relaxed posture (no bending!)
+    // Standing / Talking / Main Menu / Between Overs: upright relaxed posture
     const breathe = Math.sin(t * 1.8) * 0.008;
     tTorsoX     = 0.02 + breathe;
     tTorsoY     = 0.60;
-    tLeftLegX   = -0.05;
-    tRightLegX  = -0.05;
-    tLeftKneeX  = 0.10;
-    tRightKneeX = 0.10;
+    tLeftLegX   = -0.04;
+    tRightLegX  = -0.04;
+    tLeftKneeX  = 0.08;
+    tRightKneeX = 0.08;
     tLeftLegZ   = -0.08;
     tRightLegZ  = 0.08;
     tHeadY      = 0.0;
-    tRightArmX  = -0.10;
-    tRightArmZ  =  0.08 * handSign;
-    tRightForeX = -0.25;
-    tLeftArmX   = -0.08;
-    tLeftArmZ   = -0.08 * handSign;
-    tLeftForeX  = -0.20;
-    tBatX       =  0.15;
-    tBatZ       =  0.0;
+    tRightArmX  = -0.22;
+    tRightArmZ  =  0.10 * handSign;
+    tRightForeX = -0.55;
+    tLeftArmX   = -0.10;
+    tLeftArmZ   = -0.10 * handSign;
+    tLeftForeX  = -0.25;
+    tBatX       =  0.65;
+    tBatZ       =  0.18;
   }
 
   // Apply stance & running orientation (Arrow keys ONLY move batsman)
@@ -1084,24 +1084,25 @@ function updateBatsmanAnimation(dt) {
   const isMoving = isPlaying && (Math.abs(moveDirX) > 0.05 || Math.abs(moveDirZ) > 0.05) && window.runningState === 'idle';
 
   if (window.runningState !== 'idle') {
-    // Running between wickets: face run direction with full knee-drive sprint
+    // Running between wickets: biomechanical sprint (hip + knee clearance + elbow flexion + torso twist)
     const runRot = (window.runningState === 'called') ? Math.PI : 0;
     window.batsmanMesh.rotation.y = THREE.MathUtils.lerp(window.batsmanMesh.rotation.y, runRot, 0.2);
-    const walkCycle = t * 14;
-    tLeftLegX   = Math.sin(walkCycle) * 0.78;
-    tRightLegX  = Math.sin(walkCycle + Math.PI) * 0.78;
-    tLeftKneeX  = Math.max(0, Math.sin(walkCycle + Math.PI)) * 0.72;
-    tRightKneeX = Math.max(0, Math.sin(walkCycle)) * 0.72;
-    tLeftArmX   = -Math.sin(walkCycle + Math.PI) * 0.55;
-    tRightArmX  =  Math.sin(walkCycle) * 0.55;
-    tLeftForeX  = -0.65;
-    tRightForeX = -0.65;
+    const w = t * 13.5;
+    tLeftLegX   = Math.sin(w) * 0.76;
+    tRightLegX  = Math.sin(w + Math.PI) * 0.76;
+    tLeftKneeX  = Math.max(0.10, 0.44 + Math.sin(w - 0.9) * 0.54);
+    tRightKneeX = Math.max(0.10, 0.44 + Math.sin(w + Math.PI - 0.9) * 0.54);
+    tLeftArmX   = -Math.sin(w) * 0.62;
+    tRightArmX  =  Math.sin(w) * 0.62;
+    tLeftForeX  = -0.75 - Math.max(0, -Math.sin(w)) * 0.45;
+    tRightForeX = -0.75 - Math.max(0,  Math.sin(w)) * 0.45;
     tLeftForeZ  = 0.0;
     tRightForeZ = 0.0;
-    tTorsoX     = 0.18;
-    tTorsoY     = 0.58 + Math.abs(Math.sin(walkCycle)) * 0.05;
+    tTorsoX     = 0.16;
+    tTorsoY     = 0.58 + Math.abs(Math.cos(w)) * 0.045;
+    tTorsoRotY  = -Math.sin(w) * 0.09;
     tHeadY      = 0;
-    tBatX       = -0.5;
+    tBatX       = 0.55;
   } else {
     // Maintain authentic side-on cricket stance orientation while playing
     if (isReadyToBat || window.swingPhase > 0) {
@@ -1110,16 +1111,16 @@ function updateBatsmanAnimation(dt) {
     }
 
     if (isMoving && window.swingPhase === 0) {
-      // Proper visible walking stride when repositioning in the crease with Arrow keys
-      const walkCycle = t * 11;
-      tLeftLegX   = -0.18 + Math.sin(walkCycle) * 0.45;
-      tRightLegX  = -0.18 + Math.sin(walkCycle + Math.PI) * 0.45;
-      tLeftKneeX  =  0.30 + Math.max(0, Math.sin(walkCycle + Math.PI)) * 0.50;
-      tRightKneeX =  0.30 + Math.max(0, Math.sin(walkCycle)) * 0.50;
-      tLeftLegZ   = -0.14 - Math.abs(Math.sin(walkCycle)) * 0.06;
-      tRightLegZ  =  0.14 + Math.abs(Math.sin(walkCycle)) * 0.06;
-      tTorsoY     =  0.56 + Math.abs(Math.sin(walkCycle)) * 0.03;
-      tTorsoRotZ  =  Math.sin(walkCycle) * 0.03;
+      // Biomechanical crease walk: thigh, knee bend, ankle & hip counter-sway
+      const w = t * 9.5;
+      tLeftLegX   = -0.14 + Math.sin(w) * 0.42;
+      tRightLegX  = -0.14 + Math.sin(w + Math.PI) * 0.42;
+      tLeftKneeX  =  Math.max(0.14, 0.38 + Math.sin(w - 0.85) * 0.40);
+      tRightKneeX =  Math.max(0.14, 0.38 + Math.sin(w + Math.PI - 0.85) * 0.40);
+      tLeftLegZ   = -0.14;
+      tRightLegZ  =  0.14;
+      tTorsoY     =  0.57 + Math.abs(Math.cos(w)) * 0.025;
+      tTorsoRotZ  =  Math.sin(w) * 0.03;
     }
   }
 
@@ -1248,22 +1249,33 @@ function updateOtherPlayers(dt) {
       }
     } else if (window.nonStrikerMesh.parts) {
       const p = window.nonStrikerMesh.parts;
+      const baseY = p.torsoBaseY || 0.6;
       if (isRunning) {
-        const cycle = time * 14;
-        p.leftLeg.rotation.x  = Math.sin(cycle) * 0.7;
-        p.rightLeg.rotation.x = Math.sin(cycle + Math.PI) * 0.7;
-        p.leftArm.rotation.x  = -Math.sin(cycle + Math.PI) * 0.5;
-        p.rightArm.rotation.x = Math.sin(cycle) * 0.5;
-        p.torso.position.y    = 0.6 + Math.abs(Math.sin(cycle)) * 0.05;
+        const w = time * 13.5;
+        p.leftLeg.rotation.x  = Math.sin(w) * 0.74;
+        p.rightLeg.rotation.x = Math.sin(w + Math.PI) * 0.74;
+        if (p.leftLowerLeg)  p.leftLowerLeg.rotation.x  = Math.max(0.10, 0.44 + Math.sin(w - 0.9) * 0.52);
+        if (p.rightLowerLeg) p.rightLowerLeg.rotation.x = Math.max(0.10, 0.44 + Math.sin(w + Math.PI - 0.9) * 0.52);
+        p.leftArm.rotation.x  = -Math.sin(w) * 0.58;
+        p.rightArm.rotation.x =  Math.sin(w) * 0.58;
+        if (p.leftForearm)  p.leftForearm.rotation.x  = -0.75 - Math.max(0, -Math.sin(w)) * 0.42;
+        if (p.rightForearm) p.rightForearm.rotation.x = -0.75 - Math.max(0,  Math.sin(w)) * 0.42;
+        p.torso.position.y    = baseY + Math.abs(Math.cos(w)) * 0.045;
+        p.torso.rotation.y    = -Math.sin(w) * 0.08;
         
         const nsTargetRot = (window.runningState === 'called') ? 0 : Math.PI;
         window.nonStrikerMesh.rotation.y = THREE.MathUtils.lerp(window.nonStrikerMesh.rotation.y, nsTargetRot, 0.15);
       } else {
         p.leftLeg.rotation.x  = THREE.MathUtils.lerp(p.leftLeg.rotation.x,  0, 0.15);
         p.rightLeg.rotation.x = THREE.MathUtils.lerp(p.rightLeg.rotation.x, 0, 0.15);
-        p.leftArm.rotation.x  = THREE.MathUtils.lerp(p.leftArm.rotation.x,  0.1, 0.15);
-        p.rightArm.rotation.x = THREE.MathUtils.lerp(p.rightArm.rotation.x, 0.1, 0.15);
-        p.torso.position.y    = THREE.MathUtils.lerp(p.torso.position.y, 0.6, 0.15);
+        if (p.leftLowerLeg)  p.leftLowerLeg.rotation.x  = THREE.MathUtils.lerp(p.leftLowerLeg.rotation.x,  0.08, 0.15);
+        if (p.rightLowerLeg) p.rightLowerLeg.rotation.x = THREE.MathUtils.lerp(p.rightLowerLeg.rotation.x, 0.08, 0.15);
+        p.leftArm.rotation.x  = THREE.MathUtils.lerp(p.leftArm.rotation.x,  -0.12, 0.15);
+        p.rightArm.rotation.x = THREE.MathUtils.lerp(p.rightArm.rotation.x, -0.12, 0.15);
+        if (p.leftForearm)  p.leftForearm.rotation.x  = THREE.MathUtils.lerp(p.leftForearm.rotation.x,  -0.30, 0.15);
+        if (p.rightForearm) p.rightForearm.rotation.x = THREE.MathUtils.lerp(p.rightForearm.rotation.x, -0.30, 0.15);
+        p.torso.position.y    = THREE.MathUtils.lerp(p.torso.position.y, baseY, 0.15);
+        p.torso.rotation.y    = THREE.MathUtils.lerp(p.torso.rotation.y, 0, 0.15);
         
         window.nonStrikerMesh.rotation.y = THREE.MathUtils.lerp(window.nonStrikerMesh.rotation.y, 0, 0.15);
         window.nonStrikerMesh.position.z = THREE.MathUtils.lerp(window.nonStrikerMesh.position.z, window.nonStrikerStartZ, 0.15);

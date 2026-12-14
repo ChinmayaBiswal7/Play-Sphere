@@ -131,43 +131,36 @@ function animateFielderRun(f, dt) {
   const p = f.mesh.parts;
   if (!p) return;
   const w2 = f.walkCycle;
+  const baseY = p.torsoBaseY || 0.6;
 
-  // Thigh swing — full opposing phase
-  p.leftLeg.rotation.x  =  Math.sin(w2) * 0.85;
-  p.rightLeg.rotation.x = -Math.sin(w2) * 0.85;
+  // Biomechanical thigh swing + double-bump knee clearance + forward-flexed elbow swing
+  p.leftLeg.rotation.x  =  Math.sin(w2) * 0.78;
+  p.rightLeg.rotation.x = -Math.sin(w2) * 0.78;
 
-  // Knee bend
-  if (p.leftLowerLeg)  p.leftLowerLeg.rotation.x  = Math.max(0, Math.sin(w2 + Math.PI)) * 0.72;
-  if (p.rightLowerLeg) p.rightLowerLeg.rotation.x = Math.max(0, Math.sin(w2))           * 0.72;
+  if (p.leftLowerLeg)  p.leftLowerLeg.rotation.x  = Math.max(0.10, 0.44 + Math.sin(w2 - 0.9) * 0.54);
+  if (p.rightLowerLeg) p.rightLowerLeg.rotation.x = Math.max(0.10, 0.44 + Math.sin(w2 + Math.PI - 0.9) * 0.54);
 
-  // Arm swing
-  p.leftArm.rotation.x  = -Math.sin(w2) * 0.58;
-  p.rightArm.rotation.x =  Math.sin(w2) * 0.58;
+  p.leftArm.rotation.x  = -Math.sin(w2) * 0.60;
+  p.rightArm.rotation.x =  Math.sin(w2) * 0.60;
   p.leftArm.rotation.z  =  0.12;
   p.rightArm.rotation.z = -0.12;
 
-  // Forearm partial swing
-  if (p.leftForearm)  p.leftForearm.rotation.x  =  Math.sin(w2) * 0.28;
-  if (p.rightForearm) p.rightForearm.rotation.x = -Math.sin(w2) * 0.28;
+  // Forearm stays naturally flexed forward (never hyperextending backward)
+  if (p.leftForearm)  p.leftForearm.rotation.x  = -0.75 - Math.max(0, -Math.sin(w2)) * 0.42;
+  if (p.rightForearm) p.rightForearm.rotation.x = -0.75 - Math.max(0,  Math.sin(w2)) * 0.42;
 
-  // Wrists and Ankles swing naturally
-  if (p.leftHand) p.leftHand.rotation.x = -p.leftArm.rotation.x * 0.35;
-  if (p.rightHand) p.rightHand.rotation.x = -p.rightArm.rotation.x * 0.35;
+  // Wrists and Ankles swing naturally (heel-strike / toe-off)
+  if (p.leftHand) p.leftHand.rotation.x = -p.leftArm.rotation.x * 0.25;
+  if (p.rightHand) p.rightHand.rotation.x = -p.rightArm.rotation.x * 0.25;
 
-  if (p.leftFoot) {
-    const footTarget = p.leftLeg.rotation.x > 0 ? -0.18 : 0.35 * Math.abs(p.leftLeg.rotation.x);
-    p.leftFoot.rotation.x = THREE.MathUtils.lerp(p.leftFoot.rotation.x, footTarget, 0.2);
-  }
-  if (p.rightFoot) {
-    const footTarget = p.rightLeg.rotation.x > 0 ? -0.18 : 0.35 * Math.abs(p.rightLeg.rotation.x);
-    p.rightFoot.rotation.x = THREE.MathUtils.lerp(p.rightFoot.rotation.x, footTarget, 0.2);
-  }
+  if (p.leftFoot)  p.leftFoot.rotation.x  = THREE.MathUtils.lerp(p.leftFoot.rotation.x,  Math.sin(w2 + 0.7) * 0.28, 0.25);
+  if (p.rightFoot) p.rightFoot.rotation.x = THREE.MathUtils.lerp(p.rightFoot.rotation.x, Math.sin(w2 + Math.PI + 0.7) * 0.28, 0.25);
 
-  // Torso: lean forward + very slight hip sway
-  p.torso.rotation.x =  0.22;
-  p.torso.rotation.z =  Math.sin(w2 * 0.5) * 0.05; // gentle hip sway
-  p.torso.rotation.y =  0;
-  p.torso.position.y =  0.6 + Math.abs(Math.sin(w2)) * 0.06;
+  // Torso: athletic forward lean + pelvic counter-twist
+  p.torso.rotation.x =  0.18;
+  p.torso.rotation.z =  Math.sin(w2 * 0.5) * 0.04;
+  p.torso.rotation.y = -Math.sin(w2) * 0.09;
+  p.torso.position.y =  baseY + Math.abs(Math.cos(w2)) * 0.045;
 }
 
 function animateFielderCollect(f, dt) {
